@@ -1,581 +1,738 @@
 /**
- * FAZBEAR ACCESS CONTROL ENGINE v2.0 (app.js)
- * Procedural Audio Synthesizer, Persistent Local Database Backend, and Shift Log Registers
+ * ANIMEDEXPLORER — Core Application Engine
+ * Jikan API integration, localStorage auth backend, rich character database
  */
 
-// 1. PROCEDURAL SOUND SYNTHESIS ENGINE (Web Audio API)
-class SoundManager {
-    constructor() {
-        this.ctx = null;
-        this.masterVolume = null;
-        this.humOsc = null;
-        this.humGain = null;
-        this.staticNoiseNode = null;
-        this.staticGainNode = null;
-        this.soundEnabled = true;
-    }
+// ============================================================
+// 1. AUTH BACKEND (localStorage)
+// ============================================================
+const Auth = {
+    DB_KEY: 'animedex_accounts',
+    SESSION_KEY: 'animedex_session',
 
-    init() {
-        if (this.ctx) return;
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioContextClass();
-        this.masterVolume = this.ctx.createGain();
-        this.masterVolume.gain.setValueAtTime(0.4, this.ctx.currentTime);
-        this.masterVolume.connect(this.ctx.destination);
-    }
+    getAccounts() {
+        return JSON.parse(localStorage.getItem(this.DB_KEY) || '[]');
+    },
+    saveAccounts(accounts) {
+        localStorage.setItem(this.DB_KEY, JSON.stringify(accounts));
+    },
+    register(email, password) {
+        email = email.toLowerCase().trim();
+        if (!email.includes('@') || email.length < 5) throw new Error('Invalid email address');
+        if (password.length < 4) throw new Error('Password must be at least 4 characters');
+        const accounts = this.getAccounts();
+        if (accounts.some(a => a.email === email)) throw new Error('Account already exists');
+        accounts.push({ email, password: btoa(password), created: new Date().toISOString() });
+        this.saveAccounts(accounts);
+        localStorage.setItem(this.SESSION_KEY, email);
+        return email;
+    },
+    login(email, password) {
+        email = email.toLowerCase().trim();
+        const accounts = this.getAccounts();
+        const acc = accounts.find(a => a.email === email);
+        if (!acc) throw new Error('Account not found');
+        if (acc.password !== btoa(password)) throw new Error('Incorrect password');
+        localStorage.setItem(this.SESSION_KEY, email);
+        return email;
+    },
+    getSession() { return localStorage.getItem(this.SESSION_KEY); },
+    logout() { localStorage.removeItem(this.SESSION_KEY); }
+};
 
-    toggleSound(enabled) {
-        this.soundEnabled = enabled;
-        if (this.masterVolume) {
-            this.masterVolume.gain.setValueAtTime(enabled ? 0.4 : 0, this.ctx.currentTime);
+// ============================================================
+// 2. JIKAN API CLIENT (with rate-limit queue)
+// ============================================================
+const JikanAPI = {
+    BASE: 'https://api.jikan.moe/v4',
+    lastRequest: 0,
+    MIN_DELAY: 400, // ms between requests
+
+    async _fetch(url) {
+        const now = Date.now();
+        const wait = Math.max(0, this.MIN_DELAY - (now - this.lastRequest));
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        this.lastRequest = Date.now();
+        const res = await fetch(url);
+        if (res.status === 429) {
+            await new Promise(r => setTimeout(r, 2000));
+            return this._fetch(url);
         }
+        if (!res.ok) throw new Error(`API error ${res.status}`);
+        return res.json();
+    },
+
+    async getAnimeById(malId) {
+        const data = await this._fetch(`${this.BASE}/anime/${malId}`);
+        return data.data;
+    },
+
+    async getCharacters(malId) {
+        const data = await this._fetch(`${this.BASE}/anime/${malId}/characters`);
+        return data.data || [];
+    },
+
+    async getCharacterFull(charId) {
+        const data = await this._fetch(`${this.BASE}/characters/${charId}/full`);
+        return data.data;
+    },
+
+    async searchAnime(query) {
+        const data = await this._fetch(`${this.BASE}/anime?q=${encodeURIComponent(query)}&limit=10&sfw=true`);
+        return data.data || [];
     }
+};
 
-    // Procedural low drone ambient hum
-    startHum() {
-        if (!this.soundEnabled || !this.ctx) return;
-        try {
-            this.humOsc = this.ctx.createOscillator();
-            this.humGain = this.ctx.createGain();
-            
-            this.humOsc.type = 'sawtooth';
-            this.humOsc.frequency.setValueAtTime(45, this.ctx.currentTime); // very low hum
-            
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(90, this.ctx.currentTime);
+// ============================================================
+// 3. ANIME SERIES DATABASE (Pre-loaded cards)
+// ============================================================
+const ANIME_LIST = [
+    { malId: 21,    title: 'One Piece',              color: '#e8740c', genre: 'Adventure / Action' },
+    { malId: 20,    title: 'Naruto',                 color: '#ff6b35', genre: 'Action / Adventure' },
+    { malId: 813,   title: 'Dragon Ball Z',          color: '#f5a623', genre: 'Action / Martial Arts' },
+    { malId: 16498, title: 'Attack on Titan',        color: '#8b3a3a', genre: 'Action / Dark Fantasy' },
+    { malId: 38000, title: 'Demon Slayer',           color: '#dc143c', genre: 'Action / Supernatural' },
+    { malId: 269,   title: 'Bleach',                 color: '#6a0dad', genre: 'Action / Supernatural' },
+    { malId: 31964, title: 'My Hero Academia',       color: '#2ecc71', genre: 'Action / Superhero' },
+];
 
-            // Modulator oscillator to make it pulsate
-            const modOsc = this.ctx.createOscillator();
-            const modGain = this.ctx.createGain();
-            modOsc.frequency.setValueAtTime(0.5, this.ctx.currentTime); // slow pulse
-            modGain.gain.setValueAtTime(15, this.ctx.currentTime);
-            
-            modOsc.connect(modGain);
-            modGain.connect(this.humOsc.frequency); // modulate main hum pitch
-            
-            this.humGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
-            
-            this.humOsc.connect(filter);
-            filter.connect(this.humGain);
-            this.humGain.connect(this.masterVolume);
-            
-            modOsc.start();
-            this.humOsc.start();
-        } catch (e) {
-            console.error("Hum start error:", e);
-        }
-    }
+// ============================================================
+// 4. RICH CHARACTER DETAILS DATABASE
+//    (Father, Mother, Powers, Affiliation, Status for popular characters)
+// ============================================================
+const CHARACTER_DETAILS = {
+    // ===== ONE PIECE =====
+    'Monkey D. Luffy': {
+        father: 'Monkey D. Dragon', mother: 'Unknown (possibly Portgas D. Rouge lineage)',
+        other: 'Grandfather: Monkey D. Garp',
+        affiliation: 'Straw Hat Pirates (Captain)',
+        age: '19', status: 'Alive',
+        powers: ['Gomu Gomu no Mi (Hito Hito no Mi Model: Nika)', 'Gear 5', 'Conqueror\'s Haki', 'Observation Haki', 'Armament Haki'],
+        bio: 'Monkey D. Luffy is the captain of the Straw Hat Pirates and one of the Four Emperors. He ate the Gomu Gomu no Mi which gave him rubber powers. His dream is to find the One Piece and become King of the Pirates. He has mastered all three types of Haki and unlocked Gear 5, awakening his Devil Fruit as the Hito Hito no Mi Model: Nika, the Sun God.'
+    },
+    'Roronoa Zoro': {
+        father: 'Roronoa Arashi (deceased)', mother: 'Tera (deceased)',
+        other: 'Master: Koushirou',
+        affiliation: 'Straw Hat Pirates (Swordsman)',
+        age: '21', status: 'Alive',
+        powers: ['Three-Sword Style (Santoryu)', 'Conqueror\'s Haki', 'Armament Haki (Advanced)', 'King of Hell Style', 'Ashura'],
+        bio: 'Roronoa Zoro is the swordsman of the Straw Hat Pirates and aspires to become the World\'s Greatest Swordsman. He wields three katanas simultaneously and has awakened Conqueror\'s Haki, forging the King of Hell fighting style. He carries Enma, the legendary blade of Kozuki Oden.'
+    },
+    'Nami': {
+        father: 'Unknown (orphan)', mother: 'Bell-mère (adoptive, deceased)',
+        other: 'Sister: Nojiko (adoptive)',
+        affiliation: 'Straw Hat Pirates (Navigator)',
+        age: '20', status: 'Alive',
+        powers: ['Clima-Tact (Weather Manipulation)', 'Zeus (Lightning Cloud Homie)', 'Art of Weather', 'Advanced Cartography'],
+        bio: 'Nami is the navigator of the Straw Hat Pirates and an expert cartographer who dreams of drawing a complete map of the world. She was adopted by Bell-mère and forced to work for the Arlong Pirates before Luffy freed her. She wields the Clima-Tact and controls Zeus, a powerful lightning cloud.'
+    },
+    'Vinsmoke Sanji': {
+        father: 'Vinsmoke Judge', mother: 'Vinsmoke Sora (deceased)',
+        other: 'Mentor: Zeff (Red-Leg)',
+        affiliation: 'Straw Hat Pirates (Cook)',
+        age: '21', status: 'Alive',
+        powers: ['Diable Jambe (Fire Kicks)', 'Ifrit Jambe', 'Observation Haki (Advanced)', 'Germa Exoskeleton Awakening', 'Sky Walk'],
+        bio: 'Sanji is the cook of the Straw Hat Pirates and a prince of the Germa Kingdom. He exclusively uses kick-based fighting and refuses to use his hands in combat. His Germa modifications later awakened, granting him an exoskeleton and the ability to use Ifrit Jambe, generating blue flames.'
+    },
+    'Nico Robin': {
+        father: 'Unknown', mother: 'Nico Olvia (deceased)',
+        other: 'Mentor: Professor Clover (deceased)',
+        affiliation: 'Straw Hat Pirates (Archaeologist)',
+        age: '30', status: 'Alive',
+        powers: ['Hana Hana no Mi (Flower-Flower Fruit)', 'Demonio Fleur', 'Fishman Karate', 'Poneglyph Reader'],
+        bio: 'Nico Robin is the archaeologist of the Straw Hat Pirates and the sole survivor of Ohara. She is the only living person who can read the Poneglyphs, making her essential to finding the One Piece. Her Devil Fruit allows her to sprout copies of her body parts anywhere.'
+    },
+    'Tony Tony Chopper': {
+        father: 'Unknown (reindeer)', mother: 'Unknown (reindeer)',
+        other: 'Mentor: Dr. Hiriluk (deceased), Dr. Kureha',
+        affiliation: 'Straw Hat Pirates (Doctor)',
+        age: '17', status: 'Alive',
+        powers: ['Hito Hito no Mi (Human-Human Fruit)', 'Monster Point', 'Rumble Ball Transformations', 'Medical Expertise'],
+        bio: 'Tony Tony Chopper is the doctor of the Straw Hat Pirates. He is a reindeer who ate the Hito Hito no Mi, gaining human intelligence and the ability to transform between multiple forms. He dreams of becoming a doctor who can cure any disease.'
+    },
+    'Usopp': {
+        father: 'Yasopp (Red Hair Pirates)', mother: 'Banchina (deceased)',
+        other: 'Idol: Captain Kuro, Sogeking (alter ego)',
+        affiliation: 'Straw Hat Pirates (Sniper)',
+        age: '19', status: 'Alive',
+        powers: ['Expert Marksmanship', 'Pop Greens', 'Observation Haki', 'Kuro Kabuto (Giant Slingshot)'],
+        bio: 'Usopp is the sniper of the Straw Hat Pirates and the son of Yasopp, a member of Red-Haired Shanks\' crew. Despite being one of the weaker members, he has developed incredible marksmanship and unlocked Observation Haki during the Dressrosa arc.'
+    },
 
-    stopHum() {
-        if (this.humOsc) {
-            try { this.humOsc.stop(); } catch(e){}
-            this.humOsc = null;
-        }
-    }
+    // ===== NARUTO =====
+    'Naruto Uzumaki': {
+        father: 'Minato Namikaze (4th Hokage)', mother: 'Kushina Uzumaki',
+        other: 'Master: Jiraiya, Iruka Sensei',
+        affiliation: 'Hidden Leaf Village (7th Hokage)',
+        age: '17 (Shippuden)', status: 'Alive',
+        powers: ['Nine-Tails Chakra (Kurama)', 'Sage Mode', 'Rasengan / Rasenshuriken', 'Shadow Clone Jutsu', 'Six Paths Sage Mode', 'Baryon Mode'],
+        bio: 'Naruto Uzumaki is the jinchūriki of the Nine-Tails fox Kurama and the Seventh Hokage of the Hidden Leaf Village. Orphaned at birth when his parents sacrificed themselves to seal Kurama within him, he overcame hatred and loneliness to become the strongest shinobi of his era.'
+    },
+    'Sasuke Uchiha': {
+        father: 'Fugaku Uchiha (deceased)', mother: 'Mikoto Uchiha (deceased)',
+        other: 'Brother: Itachi Uchiha (deceased)',
+        affiliation: 'Hidden Leaf Village / Team 7',
+        age: '17 (Shippuden)', status: 'Alive',
+        powers: ['Sharingan', 'Mangekyo Sharingan (Eternal)', 'Rinnegan', 'Susanoo', 'Chidori', 'Amaterasu'],
+        bio: 'Sasuke Uchiha is the last surviving member of the Uchiha clan after his brother Itachi massacred the entire clan. He is a rival and best friend to Naruto. He awakened the Rinnegan in his left eye after receiving power from the Sage of Six Paths.'
+    },
+    'Sakura Haruno': {
+        father: 'Kizashi Haruno', mother: 'Mebuki Haruno',
+        other: 'Master: Tsunade (5th Hokage)',
+        affiliation: 'Hidden Leaf Village / Team 7',
+        age: '17 (Shippuden)', status: 'Alive',
+        powers: ['Superhuman Strength', 'Byakugou Seal (Hundred Healings)', 'Medical Ninjutsu Expert', 'Precise Chakra Control'],
+        bio: 'Sakura Haruno is a kunoichi of Team 7 who trained under the legendary Sannin Tsunade. She developed extraordinary chakra control, superhuman strength capable of shattering the ground, and the Byakugou Seal which grants near-immortal regeneration.'
+    },
+    'Kakashi Hatake': {
+        father: 'Sakumo Hatake (White Fang, deceased)', mother: 'Unknown',
+        other: 'Teacher of: Naruto, Sasuke, Sakura',
+        affiliation: 'Hidden Leaf Village (6th Hokage)',
+        age: '31 (Shippuden)', status: 'Alive',
+        powers: ['Sharingan (formerly, from Obito)', 'Lightning Blade (Raikiri)', 'Purple Lightning', '1000+ Copied Jutsu', 'Kamui (formerly)'],
+        bio: 'Kakashi Hatake is the Copy Ninja who was the leader of Team 7 and became the Sixth Hokage. A prodigy who graduated the academy at age 5, he received his Sharingan from his dying teammate Obito Uchiha. He has copied over 1000 jutsu.'
+    },
+    'Itachi Uchiha': {
+        father: 'Fugaku Uchiha (deceased)', mother: 'Mikoto Uchiha (deceased)',
+        other: 'Brother: Sasuke Uchiha',
+        affiliation: 'Akatsuki / Hidden Leaf ANBU (double agent)',
+        age: '21 (at death)', status: 'Deceased',
+        powers: ['Mangekyo Sharingan', 'Tsukuyomi', 'Amaterasu', 'Susanoo', 'Izanami', 'Totsuka Blade & Yata Mirror'],
+        bio: 'Itachi Uchiha was a prodigious shinobi who massacred his entire clan on orders from the Hidden Leaf leadership to prevent a coup, sparing only his younger brother Sasuke. He then infiltrated the Akatsuki as a double agent. He died fighting Sasuke, succumbing to illness, having planned his death to awaken Sasuke\'s Mangekyo Sharingan.'
+    },
+    'Hinata Hyuga': {
+        father: 'Hiashi Hyūga', mother: 'Unknown',
+        other: 'Sister: Hanabi Hyūga, Husband: Naruto Uzumaki',
+        affiliation: 'Hidden Leaf Village / Hyūga Clan',
+        age: '16 (Shippuden)', status: 'Alive',
+        powers: ['Byakugan', 'Gentle Fist', 'Twin Lion Fists', 'Hamura\'s Chakra'],
+        bio: 'Hinata Hyūga is the eldest daughter of the Hyūga clan\'s main branch. Shy and soft-spoken, she was inspired by Naruto\'s determination. She mastered the Gentle Fist style and developed the Twin Lion Fists technique. She later married Naruto and became the mother of Boruto and Himawari.'
+    },
 
-    // Procedural static transition noise
-    startStatic() {
-        if (!this.soundEnabled || !this.ctx) return;
-        try {
-            const bufferSize = 2 * this.ctx.sampleRate;
-            const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-            const output = noiseBuffer.getChannelData(0);
-            for (let i = 0; i < bufferSize; i++) {
-                output[i] = Math.random() * 2 - 1;
-            }
-            
-            this.staticNoiseNode = this.ctx.createBufferSource();
-            this.staticNoiseNode.buffer = noiseBuffer;
-            this.staticNoiseNode.loop = true;
-            
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(800, this.ctx.currentTime);
-            filter.Q.setValueAtTime(1.5, this.ctx.currentTime);
-            
-            this.staticGainNode = this.ctx.createGain();
-            this.staticGainNode.gain.setValueAtTime(0.08, this.ctx.currentTime);
-            
-            this.staticNoiseNode.connect(filter);
-            filter.connect(this.staticGainNode);
-            this.staticGainNode.connect(this.masterVolume);
-            this.staticNoiseNode.start();
-        } catch(e) {
-            console.error("Static error:", e);
-        }
-    }
+    // ===== DRAGON BALL Z =====
+    'Son Goku': {
+        father: 'Bardock', mother: 'Gine',
+        other: 'Grandfather (adoptive): Grandpa Gohan, Master: Roshi, King Kai',
+        affiliation: 'Z Fighters / Saiyan Race',
+        age: 'Varies (Saiyan aging)', status: 'Alive',
+        powers: ['Super Saiyan (1-3)', 'Super Saiyan God', 'Super Saiyan Blue', 'Ultra Instinct', 'Kamehameha', 'Spirit Bomb', 'Instant Transmission'],
+        bio: 'Son Goku (born Kakarot) is a Saiyan warrior sent to Earth as a baby. He was found and raised by Grandpa Gohan. He has saved the Earth and the universe multiple times, constantly surpassing his limits. He mastered Ultra Instinct, a technique even gods struggle to achieve.'
+    },
+    'Vegeta': {
+        father: 'King Vegeta (deceased)', mother: 'Unknown',
+        other: 'Wife: Bulma, Mentor: Whis',
+        affiliation: 'Z Fighters / Saiyan Prince',
+        age: 'Varies', status: 'Alive',
+        powers: ['Super Saiyan (1-2)', 'Super Saiyan Blue', 'Super Saiyan Blue Evolved', 'Ultra Ego', 'Galick Gun', 'Final Flash', 'Big Bang Attack'],
+        bio: 'Vegeta is the Prince of all Saiyans and was initially an antagonist who came to Earth to conquer it. He eventually settled on Earth, married Bulma, and became one of its greatest defenders. He achieved Ultra Ego, a technique of the Gods of Destruction.'
+    },
+    'Gohan': {
+        father: 'Son Goku', mother: 'Chi-Chi',
+        other: 'Mentor: Piccolo, Brother: Goten',
+        affiliation: 'Z Fighters / Scholar',
+        age: 'Varies', status: 'Alive',
+        powers: ['Super Saiyan (1-2)', 'Ultimate/Mystic Form', 'Beast Gohan', 'Masenko', 'Kamehameha', 'Special Beam Cannon'],
+        bio: 'Gohan is the eldest son of Goku and Chi-Chi, and was the first hybrid Saiyan-Human. He was the strongest warrior during the Cell Saga, defeating Perfect Cell as a Super Saiyan 2. He later unlocked Beast Gohan, his most powerful transformation.'
+    },
+    'Piccolo': {
+        father: 'King Piccolo (Demon King)', mother: 'N/A (Namekian asexual reproduction)',
+        other: 'Fusees: Nail, Kami',
+        affiliation: 'Z Fighters / Namekian Warrior',
+        age: 'Hundreds of years', status: 'Alive',
+        powers: ['Special Beam Cannon (Makankōsappō)', 'Orange Piccolo Form', 'Namekian Regeneration', 'Hellzone Grenade', 'Giant Form'],
+        bio: 'Piccolo is a Namekian warrior and the reincarnation of King Piccolo. Originally Goku\'s enemy, he became Gohan\'s mentor and one of Earth\'s greatest defenders. He fused with Kami and later achieved the Orange Piccolo transformation.'
+    },
+    'Frieza': {
+        father: 'King Cold', mother: 'Unknown',
+        other: 'Brother: Cooler (non-canon)',
+        affiliation: 'Frieza Force (Emperor)',
+        age: 'Unknown (extremely old)', status: 'Alive',
+        powers: ['Final Form', 'Golden Frieza', 'Black Frieza', 'Death Beam', 'Death Ball', 'Telekinesis', 'Extreme Durability'],
+        bio: 'Frieza is the tyrannical emperor who destroyed Planet Vegeta and the Saiyan race. He is one of the most powerful beings in the universe. After training for the first time in his life, he achieved Golden Frieza, and later Black Frieza — surpassing even Ultra Instinct Goku and Ultra Ego Vegeta.'
+    },
 
-    stopStatic() {
-        if (this.staticNoiseNode) {
-            try { this.staticNoiseNode.stop(); } catch(e){}
-            this.staticNoiseNode = null;
-        }
-    }
+    // ===== ATTACK ON TITAN =====
+    'Eren Yeager': {
+        father: 'Grisha Yeager', mother: 'Carla Yeager (deceased)',
+        other: 'Half-brother: Zeke Yeager',
+        affiliation: 'Survey Corps / Yeagerists',
+        age: '19', status: 'Deceased',
+        powers: ['Attack Titan', 'Founding Titan', 'War Hammer Titan', '3D Maneuver Gear', 'Titan Hardening', 'Future Memory Manipulation'],
+        bio: 'Eren Yeager witnessed his mother being eaten by a Titan, which fueled his hatred for the Titans. He inherited the Attack Titan and Founding Titan from his father. He eventually activated the Rumbling, unleashing millions of Colossal Titans to flatten the world outside Paradis Island.'
+    },
+    'Mikasa Ackerman': {
+        father: 'Mr. Ackerman (deceased)', mother: 'Mrs. Ackerman (deceased)',
+        other: 'Adoptive Family: Yeager household',
+        affiliation: 'Survey Corps',
+        age: '19', status: 'Alive',
+        powers: ['Ackerman Bloodline (Superhuman Strength)', '3D Maneuver Gear Expert', 'Thunder Spears', 'Titan-Killing Prodigy'],
+        bio: 'Mikasa Ackerman is an elite soldier of the Survey Corps and one of the strongest fighters in humanity. She possesses the Ackerman bloodline, granting her superhuman combat abilities. She is fiercely devoted to protecting Eren, her adopted brother and the person she loves.'
+    },
+    'Levi Ackerman': {
+        father: 'Unknown', mother: 'Kuchel Ackerman (deceased)',
+        other: 'Uncle: Kenny Ackerman (deceased)',
+        affiliation: 'Survey Corps (Captain)',
+        age: '30s', status: 'Alive (injured)',
+        powers: ['Ackerman Bloodline (Peak Human)', '3D Maneuver Gear Mastery', 'Humanity\'s Strongest Soldier', 'Thunder Spears', 'Incredible Speed'],
+        bio: 'Captain Levi Ackerman is known as "Humanity\'s Strongest Soldier." Raised in the Underground City by his uncle Kenny, he became the most feared Titan killer in history. He single-handedly defeated the Beast Titan multiple times and killed more Titans than any other soldier.'
+    },
+    'Armin Arlert': {
+        father: 'Mr. Arlert (deceased)', mother: 'Mrs. Arlert (deceased)',
+        other: 'Grandfather: Deceased',
+        affiliation: 'Survey Corps (Commander)',
+        age: '19', status: 'Alive',
+        powers: ['Colossal Titan', '3D Maneuver Gear', 'Genius-Level Strategy', 'Titan Transformation'],
+        bio: 'Armin Arlert is one of the most brilliant tactical minds in the Survey Corps. He inherited the Colossal Titan from Bertholdt Hoover after being revived by Levi using a Titan injection. He became the 15th Commander of the Survey Corps.'
+    },
 
-    // High voltage UI click
-    playClick() {
-        if (!this.soundEnabled || !this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(2500, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(1800, this.ctx.currentTime + 0.05);
-        gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
-        osc.connect(gain);
-        gain.connect(this.masterVolume);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.1);
-    }
+    // ===== DEMON SLAYER =====
+    'Tanjiro Kamado': {
+        father: 'Tanjuro Kamado (deceased)', mother: 'Kie Kamado (deceased)',
+        other: 'Sister: Nezuko Kamado',
+        affiliation: 'Demon Slayer Corps',
+        age: '15', status: 'Alive',
+        powers: ['Water Breathing', 'Sun Breathing (Hinokami Kagura)', 'Demon Slayer Mark', 'Transparent World', 'Bright Red Nichirin Blade'],
+        bio: 'Tanjiro Kamado is a Demon Slayer who joined the corps after a demon slaughtered his entire family, leaving only his sister Nezuko alive but transformed into a demon. He is the inheritor of Sun Breathing, the original and most powerful breathing style.'
+    },
+    'Nezuko Kamado': {
+        father: 'Tanjuro Kamado (deceased)', mother: 'Kie Kamado (deceased)',
+        other: 'Brother: Tanjiro Kamado',
+        affiliation: 'Demon Slayer Corps (Support)',
+        age: '14 (biologically)', status: 'Alive (cured)',
+        powers: ['Demon Blood Art: Exploding Blood', 'Sunlight Resistance', 'Rapid Regeneration', 'Size Manipulation', 'Enhanced Strength'],
+        bio: 'Nezuko Kamado was turned into a demon by Muzan Kibutsuji but retained her humanity and protects her brother. She is the first demon in history to conquer sunlight. Her Blood Demon Art allows her to ignite her blood into pink flames that harm only demons.'
+    },
+    'Zenitsu Agatsuma': {
+        father: 'Unknown (orphan)', mother: 'Unknown',
+        other: 'Master: Jigoro Kuwajima (former Thunder Hashira)',
+        affiliation: 'Demon Slayer Corps',
+        age: '16', status: 'Alive',
+        powers: ['Thunder Breathing: First Form (Thunderclap and Flash)', 'Godspeed', 'Enhanced Hearing', 'Thunder Breathing: Seventh Form (Flaming Thunder God)'],
+        bio: 'Zenitsu Agatsuma is a cowardly Demon Slayer who can only fight while unconscious or asleep. Despite this, he mastered the first form of Thunder Breathing to an extreme degree, making him one of the fastest swordsmen. He created his own original seventh form: Flaming Thunder God.'
+    },
+    'Inosuke Hashibira': {
+        father: 'Unknown', mother: 'Kotoha Hashibira (deceased)',
+        other: 'Raised by wild boars',
+        affiliation: 'Demon Slayer Corps',
+        age: '15', status: 'Alive',
+        powers: ['Beast Breathing (Self-Created)', 'Dual Nichirin Blades', 'Enhanced Touch/Spatial Awareness', 'Superhuman Flexibility'],
+        bio: 'Inosuke Hashibira was raised by wild boars in the mountains and wears a boar\'s head as a mask. He created his own breathing style — Beast Breathing — based on his feral animal instincts. He wields two jagged Nichirin swords and has extraordinary spatial awareness.'
+    },
 
-    // Error alert warning buzzer synthesizer for Access Denied!
-    playErrorBuzzer() {
-        if (!this.soundEnabled || !this.ctx) return;
-        
-        const playBuzz = (delay) => {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(120, this.ctx.currentTime + delay);
-            
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(280, this.ctx.currentTime + delay);
-            
-            gain.gain.setValueAtTime(0.25, this.ctx.currentTime + delay);
-            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + 0.35);
-            
-            osc.connect(filter);
-            filter.connect(gain);
-            gain.connect(this.masterVolume);
-            
-            osc.start(this.ctx.currentTime + delay);
-            osc.stop(this.ctx.currentTime + delay + 0.4);
-        };
+    // ===== BLEACH =====
+    'Ichigo Kurosaki': {
+        father: 'Isshin Kurosaki (ex-Soul Reaper Captain)', mother: 'Masaki Kurosaki (Quincy, deceased)',
+        other: 'Mentor: Kisuke Urahara, Zangetsu',
+        affiliation: 'Soul Society / Substitute Soul Reaper',
+        age: '17', status: 'Alive',
+        powers: ['Zanpakuto: Zangetsu', 'Bankai: Tensa Zangetsu', 'Getsuga Tenshō', 'Hollow Mask / Full Hollowification', 'Quincy Powers', 'Fullbring', 'True Bankai'],
+        bio: 'Ichigo Kurosaki is a human with Soul Reaper, Hollow, Quincy, and Fullbring powers — making him one of the most unique beings in existence. He gained Soul Reaper powers from Rukia Kuchiki and has saved Soul Society multiple times. He is the son of a Soul Reaper Captain and a Quincy.'
+    },
+    'Rukia Kuchiki': {
+        father: 'Unknown (orphan)', mother: 'Unknown (orphan)',
+        other: 'Brother (adoptive): Byakuya Kuchiki, Sister: Hisana Kuchiki (deceased)',
+        affiliation: 'Soul Society / 13th Division (Captain)',
+        age: '~150 years', status: 'Alive',
+        powers: ['Zanpakuto: Sode no Shirayuki', 'Bankai: Hakka no Togame (White Haze Punishment)', 'Kidō Master', 'Ice/Snow Manipulation'],
+        bio: 'Rukia Kuchiki is a Soul Reaper who gave Ichigo his powers. She was adopted into the noble Kuchiki clan by Byakuya. Her Zanpakuto is the most beautiful ice-type and her Bankai freezes everything including herself to absolute zero temperature.'
+    },
+    'Byakuya Kuchiki': {
+        father: 'Sōjun Kuchiki (deceased)', mother: 'Unknown',
+        other: 'Wife: Hisana (deceased), Adopted Sister: Rukia',
+        affiliation: 'Soul Society / 6th Division Captain',
+        age: 'Unknown (centuries)', status: 'Alive',
+        powers: ['Zanpakuto: Senbonzakura', 'Bankai: Senbonzakura Kageyoshi', 'Flash Step Master', 'Kidō Master'],
+        bio: 'Byakuya Kuchiki is the 28th head of the noble Kuchiki clan and Captain of the 6th Division. His Bankai scatters into millions of tiny blades that look like cherry blossom petals, earning him the title of one of Soul Society\'s most elegant and deadly fighters.'
+    },
 
-        playBuzz(0);
-        playBuzz(0.2); // double buzz threat
-    }
-}
+    // ===== MY HERO ACADEMIA =====
+    'Izuku Midoriya': {
+        father: 'Hisashi Midoriya (abroad)', mother: 'Inko Midoriya',
+        other: 'Mentor: All Might (Toshinori Yagi)',
+        affiliation: 'U.A. High School / Class 1-A',
+        age: '16', status: 'Alive',
+        powers: ['One For All (OFA)', 'Blackwhip', 'Float', 'Danger Sense', 'Smokescreen', 'Fa Jin', 'Gear Shift'],
+        bio: 'Izuku Midoriya (Deku) was born Quirkless in a world where 80% of people have superpowers. He was chosen by All Might to inherit One For All, a quirk that stockpiles power across generations. He has unlocked the quirks of all previous OFA users and become the greatest hero.'
+    },
+    'Katsuki Bakugo': {
+        father: 'Masaru Bakugo', mother: 'Mitsuki Bakugo',
+        other: 'Rival: Izuku Midoriya',
+        affiliation: 'U.A. High School / Class 1-A',
+        age: '16', status: 'Alive',
+        powers: ['Explosion (Nitroglycerin Sweat)', 'Howitzer Impact', 'AP Shot', 'Cluster Bomb', 'Extreme Battle IQ'],
+        bio: 'Katsuki Bakugo has the quirk "Explosion," which allows him to secrete nitroglycerin-like sweat from his palms and detonate it. He has an explosive personality to match, a genius-level combat IQ, and was the No. 1 student at U.A. His hero name is Great Explosion Murder God Dynamight.'
+    },
+    'Shoto Todoroki': {
+        father: 'Enji Todoroki (Endeavor, No. 1 Hero)', mother: 'Rei Todoroki',
+        other: 'Brother: Toya Todoroki (Dabi)',
+        affiliation: 'U.A. High School / Class 1-A',
+        age: '16', status: 'Alive',
+        powers: ['Half-Cold Half-Hot (Ice + Fire)', 'Flashfire Fist', 'Phosphor', 'Temperature Resistance'],
+        bio: 'Shoto Todoroki is the son of Endeavor, the No. 1 Hero. He was created through a quirk marriage to produce a child with both ice and fire abilities. He initially refused to use his fire side out of hatred for his father, but eventually accepted both halves and unlocked Phosphor, a new ultimate ability.'
+    },
+    'All Might': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Predecessor: Nana Shimura (7th OFA holder, deceased)',
+        affiliation: 'U.A. High School (Teacher) / Former No. 1 Hero',
+        age: '50s', status: 'Alive (Quirkless)',
+        powers: ['One For All (formerly)', 'United States of Smash', 'Detroit Smash', 'Texas Smash', 'Superhuman Strength/Speed'],
+        bio: 'All Might (Toshinori Yagi) was the Symbol of Peace and the greatest hero of his era. He inherited One For All from Nana Shimura and used it to maintain peace for decades. After being severely injured by All For One, he passed his quirk to Izuku Midoriya and retired.'
+    },
+};
 
-const Sound = new SoundManager();
-
-// 2. LOCAL STORAGE PERSISTENT DATABASE BACKEND
-class BackendManager {
-    constructor() {
-        this.dbKey = 'fazbear_employee_accounts';
-        this.sessionKey = 'fazbear_active_session';
-        this.accounts = this.loadAccounts();
-    }
-
-    loadAccounts() {
-        const stored = localStorage.getItem(this.dbKey);
-        return stored ? JSON.parse(stored) : [];
-    }
-
-    saveAccounts() {
-        localStorage.setItem(this.dbKey, JSON.stringify(this.accounts));
-    }
-
-    // Secure local mock encryption (Base64 encoding)
-    encryptPassword(password) {
-        return btoa(password); // Simple client-side encoding
-    }
-
-    // Create a new employee profile
-    registerUser(email, password) {
-        const normalizedEmail = email.toLowerCase().trim();
-        
-        // Validation checks
-        if (normalizedEmail.length < 5 || !normalizedEmail.includes('@')) {
-            throw new Error("INVALID USER ID FORMAT");
-        }
-        if (password.length < 4) {
-            throw new Error("PASSCODE MUST BE >= 4 CHARACTERS");
-        }
-
-        // Email duplicates check
-        const exists = this.accounts.some(acc => acc.email === normalizedEmail);
-        if (exists) {
-            throw new Error("USER ID ALREADY REGISTERED");
-        }
-
-        // Generate customized employee data
-        const staffId = `AX-1987-${Math.floor(1000 + Math.random() * 9000)}`;
-        const clearanceLevel = "LEVEL 4 - NIGHT WATCHMAN";
-        const department = "SECURITY & ASSET CONTROL";
-        const contractDate = new Date().toISOString().split('T')[0];
-
-        const newAccount = {
-            email: normalizedEmail,
-            password: this.encryptPassword(password),
-            staffId: staffId,
-            clearance: clearanceLevel,
-            dept: department,
-            contractDate: contractDate,
-            notes: [
-                {
-                    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    text: `CONTRACT SIGNED. SECURITY CREDENTIALS ASSIGNED UNDER ID ${staffId}.`
-                }
-            ]
-        };
-
-        this.accounts.push(newAccount);
-        this.saveAccounts();
-        this.setSession(normalizedEmail);
-        return newAccount;
-    }
-
-    // Sign in an existing employee
-    loginUser(email, password) {
-        const normalizedEmail = email.toLowerCase().trim();
-        
-        const account = this.accounts.find(acc => acc.email === normalizedEmail);
-        if (!account) {
-            throw new Error("USER ID NOT RECOGNIZED");
-        }
-
-        const encrypted = this.encryptPassword(password);
-        if (account.password !== encrypted) {
-            throw new Error("INVALID AUTHORIZATION PASSCODE");
-        }
-
-        this.setSession(normalizedEmail);
-        return account;
-    }
-
-    // Get currently logged-in account details
-    getActiveSessionAccount() {
-        const activeEmail = localStorage.getItem(this.sessionKey);
-        if (!activeEmail) return null;
-        return this.accounts.find(acc => acc.email === activeEmail) || null;
-    }
-
-    setSession(email) {
-        localStorage.setItem(this.sessionKey, email);
-    }
-
-    clearSession() {
-        localStorage.removeItem(this.sessionKey);
-    }
-
-    // Save a custom shift note persistently
-    saveEmployeeNote(email, noteText) {
-        const account = this.accounts.find(acc => acc.email === email);
-        if (!account) return;
-
-        const newNote = {
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            text: noteText.toUpperCase().trim()
-        };
-
-        account.notes.push(newNote);
-        this.saveAccounts();
-        return newNote;
-    }
-}
-
-const Backend = new BackendManager();
-
-// 3. TELEMETRY DISPLAY & MAIN INTERFACE CONTROLLER
+// ============================================================
+// 5. MAIN APPLICATION CONTROLLER
+// ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-    // DOM Elements handles
-    const soundToggle = document.getElementById('sound-toggle');
-    const continueBtn = document.getElementById('continue-btn');
-    const landingScreen = document.getElementById('landing-screen');
-    const staticOverlay = document.getElementById('static-overlay');
-    const staticCanvas = document.getElementById('static-canvas');
-    
-    // Auth elements
-    const loginScreen = document.getElementById('login-screen');
-    const authForm = document.getElementById('auth-form');
-    const authEmail = document.getElementById('auth-email');
-    const authPassword = document.getElementById('auth-password');
-    const authSubmitBtn = document.getElementById('auth-submit-btn');
-    const btnSubmitText = document.getElementById('btn-submit-text');
-    const authModeToggleBtn = document.getElementById('auth-mode-toggle-btn');
-    const authModeToggleText = document.getElementById('auth-mode-toggle-text');
-    const loginTitleText = document.getElementById('login-title-text');
-    const loginSubText = document.getElementById('login-sub-text');
-    const accessAlert = document.getElementById('access-alert');
-    const alertMessage = document.getElementById('alert-message');
+    // DOM handles
+    const splashScreen    = document.getElementById('splash-screen');
+    const splashEnterBtn  = document.getElementById('splash-enter-btn');
+    const loginScreen     = document.getElementById('login-screen');
+    const authForm        = document.getElementById('auth-form');
+    const authEmail       = document.getElementById('auth-email');
+    const authPassword    = document.getElementById('auth-password');
+    const authAlert       = document.getElementById('auth-alert');
+    const authAlertMsg    = document.getElementById('auth-alert-msg');
+    const authBtnLabel    = document.getElementById('auth-btn-label');
+    const loginHeading    = document.getElementById('login-heading');
+    const loginSub        = document.getElementById('login-sub');
+    const switchText      = document.getElementById('switch-text');
+    const switchModeBtn   = document.getElementById('switch-mode-btn');
 
-    // Dashboard elements
-    const dashboardScreen = document.getElementById('dashboard-screen');
-    const logoutBtn = document.getElementById('logout-btn');
-    const telemetryTime = document.getElementById('telemetry-time');
-    
-    // Badge elements
-    const badgeEmail = document.getElementById('badge-email');
-    const badgeStaffId = document.getElementById('badge-staff-id');
-    const badgeClearance = document.getElementById('badge-clearance');
-    const badgeDept = document.getElementById('badge-dept');
-    const badgeContractDate = document.getElementById('badge-contract-date');
+    const app             = document.getElementById('app');
+    const navLogoutBtn    = document.getElementById('nav-logout-btn');
+    const navLogoBtn      = document.getElementById('nav-logo-btn');
+    const navUserEmail    = document.getElementById('nav-user-email');
+    const userAvatarIcon  = document.getElementById('user-avatar-icon');
+    const animeSearchInput= document.getElementById('anime-search-input');
 
-    // Logs Console elements
-    const notesLogHistory = document.getElementById('notes-log-history');
-    const noteForm = document.getElementById('note-form');
-    const noteInput = document.getElementById('note-input');
+    const viewAnimeGrid   = document.getElementById('view-anime-grid');
+    const animeGridContainer = document.getElementById('anime-grid-container');
 
-    // Application State
-    let soundEnabled = true;
-    let authMode = "login"; // login | register
-    let isTransitioning = false;
+    const viewCharacters  = document.getElementById('view-characters');
+    const backToGridBtn   = document.getElementById('back-to-grid-btn');
+    const rosterAnimeImg  = document.getElementById('roster-anime-img');
+    const rosterAnimeTitle= document.getElementById('roster-anime-title');
+    const rosterAnimeMeta = document.getElementById('roster-anime-meta');
+    const charGridContainer = document.getElementById('character-grid-container');
+    const charSearchInput = document.getElementById('char-search-input');
 
-    // Resizing TV Static noise canvas
-    const staticCtx = staticCanvas.getContext('2d');
-    function resizeStaticCanvas() {
-        staticCanvas.width = window.innerWidth / 4;
-        staticCanvas.height = window.innerHeight / 4;
-    }
-    window.addEventListener('resize', resizeStaticCanvas);
-    resizeStaticCanvas();
+    const charModal       = document.getElementById('char-modal');
+    const modalBackdrop   = document.getElementById('modal-backdrop');
+    const modalCloseBtn   = document.getElementById('modal-close-btn');
 
-    let staticAnimFrame = null;
-    function renderStaticNoise() {
-        const width = staticCanvas.width;
-        const height = staticCanvas.height;
-        const imgData = staticCtx.createImageData(width, height);
-        const data = imgData.data;
-        for (let i = 0; i < data.length; i += 4) {
-            const val = Math.random() * 255;
-            data[i] = val;
-            data[i+1] = val;
-            data[i+2] = val;
-            data[i+3] = 255;
-        }
-        staticCtx.putImageData(imgData, 0, 0);
-        staticAnimFrame = requestAnimationFrame(renderStaticNoise);
+    const loadingOverlay  = document.getElementById('loading-overlay');
+    const loadingText     = document.getElementById('loading-text');
+
+    let authMode = 'login';
+    let currentAnime = null;
+    let currentCharacters = [];
+
+    // ----- AUTO LOGIN CHECK -----
+    const session = Auth.getSession();
+    if (session) {
+        splashScreen.classList.add('hidden');
+        loginScreen.classList.add('hidden');
+        bootApp(session);
     }
 
-    // Audio setup Opt-in slider change listener
-    soundToggle.addEventListener('change', (e) => {
-        soundEnabled = e.target.checked;
-        Sound.toggleSound(soundEnabled);
-    });
-
-    // 4. AUTO-LOGIN INITIALIZATION CHECK
-    // "everytime the user comes the created account ha to open"
-    const activeAccount = Backend.getActiveSessionAccount();
-    if (activeAccount) {
-        // Auto-login detected! Bypass splash & login screen immediately!
-        dashboardScreen.classList.remove('hidden');
-        dashboardScreen.classList.add('active');
-        landingScreen.classList.remove('active');
-        landingScreen.classList.add('hidden');
-        
-        // Boot Sound hum directly
-        Sound.init();
-        Sound.toggleSound(soundEnabled);
-        Sound.startHum();
-        
-        // Render their badge and historic log lists
-        loadEmployeeDashboard(activeAccount);
-    }
-
-    // 5. SPLASH SCREEN TO LOGIN TRANSITION
-    continueBtn.addEventListener('click', () => {
-        if (isTransitioning) return;
-        isTransitioning = true;
-
-        Sound.init();
-        Sound.toggleSound(soundEnabled);
-        Sound.playClick();
-        
-        // Start transition canvas
-        staticOverlay.classList.remove('hidden');
-        renderStaticNoise();
-        Sound.startStatic();
-
+    // ----- SPLASH → LOGIN -----
+    splashEnterBtn.addEventListener('click', () => {
+        splashScreen.style.transition = 'opacity 0.5s ease';
+        splashScreen.style.opacity = '0';
         setTimeout(() => {
-            staticOverlay.classList.add('hidden');
-            cancelAnimationFrame(staticAnimFrame);
-            Sound.stopStatic();
-
-            landingScreen.classList.remove('active');
-            landingScreen.classList.add('hidden');
-            
+            splashScreen.classList.add('hidden');
             loginScreen.classList.remove('hidden');
-            
-            isTransitioning = false;
-        }, 1000);
+        }, 500);
     });
 
-    // 6. TOGGLE BETWEEN LOGIN & CREATE NEW ACCOUNT MODE
-    authModeToggleBtn.addEventListener('click', () => {
-        Sound.playClick();
-        accessAlert.classList.add('hidden');
-        authForm.reset();
-
-        if (authMode === "login") {
-            authMode = "register";
-            loginTitleText.textContent = "REGISTER NEW CONTRACT";
-            loginSubText.textContent = "ESTABLISH SECURITY EMPLOYEE ACCOUNT";
-            btnSubmitText.textContent = "CREATE ACCOUNT";
-            authModeToggleText.textContent = "Already have a secure employee account?";
-            authModeToggleBtn.textContent = "SIGN IN TO PORTAL";
+    // ----- AUTH MODE TOGGLE -----
+    switchModeBtn.addEventListener('click', () => {
+        authAlert.classList.add('hidden');
+        if (authMode === 'login') {
+            authMode = 'register';
+            loginHeading.textContent = 'Create Account';
+            loginSub.textContent = 'Join the anime explorer universe';
+            authBtnLabel.textContent = 'Create Account';
+            switchText.textContent = 'Already have an account?';
+            switchModeBtn.textContent = 'Sign In';
         } else {
-            authMode = "login";
-            loginTitleText.textContent = "SECURE TERMINAL GATEWAY";
-            loginSubText.textContent = "IDENTIFICATION CREDENTIALS REQUIRED";
-            btnSubmitText.textContent = "AUTHORIZE ACCESS";
-            authModeToggleText.textContent = "Don't have a secure employee account?";
-            authModeToggleBtn.textContent = "CREATE NEW ACCOUNT";
+            authMode = 'login';
+            loginHeading.textContent = 'Welcome Back';
+            loginSub.textContent = 'Sign in to access your anime universe';
+            authBtnLabel.textContent = 'Sign In';
+            switchText.textContent = "Don't have an account?";
+            switchModeBtn.textContent = 'Create Account';
         }
     });
 
-    // 7. SUBMIT LOGIN / REGISTRATION DETAILS
+    // ----- AUTH SUBMIT -----
     authForm.addEventListener('submit', () => {
-        const email = authEmail.value;
-        const password = authPassword.value;
-        
-        accessAlert.classList.add('hidden');
-        
+        authAlert.classList.add('hidden');
         try {
-            let account;
-            if (authMode === "register") {
-                // Register user in persistent localStorage database
-                account = Backend.registerUser(email, password);
-            } else {
-                // Validate credentials in database
-                account = Backend.loginUser(email, password);
-            }
+            const email = authEmail.value;
+            const pass  = authPassword.value;
+            if (authMode === 'register') Auth.register(email, pass);
+            else Auth.login(email, pass);
 
-            // SUCCESS! Transition to clearance dashboard
-            isTransitioning = true;
-            Sound.playClick();
-            staticOverlay.classList.remove('hidden');
-            renderStaticNoise();
-            Sound.startStatic();
-
+            loginScreen.style.transition = 'opacity 0.4s ease';
+            loginScreen.style.opacity = '0';
             setTimeout(() => {
-                staticOverlay.classList.add('hidden');
-                cancelAnimationFrame(staticAnimFrame);
-                Sound.stopStatic();
-                Sound.startHum();
-
                 loginScreen.classList.add('hidden');
-                
-                dashboardScreen.classList.remove('hidden');
-                void dashboardScreen.offsetWidth;
-                dashboardScreen.classList.add('active');
-
-                loadEmployeeDashboard(account);
-                isTransitioning = false;
-            }, 1200);
-
-        } catch (error) {
-            // AUTH FAILURE! Trigger warning sounds and alert box
-            Sound.playErrorBuzzer();
-            alertMessage.textContent = `ALERT: ${error.message}`;
-            accessAlert.classList.remove('hidden');
+                loginScreen.style.opacity = '1';
+                bootApp(email);
+            }, 400);
+        } catch (e) {
+            authAlertMsg.textContent = e.message;
+            authAlert.classList.remove('hidden');
         }
     });
 
-    // 8. RENDER EMPLOYEE DATA & NOTES LOG LISTS
-    function loadEmployeeDashboard(account) {
-        // Render Profile Badge details
-        badgeEmail.textContent = account.email.toUpperCase();
-        badgeStaffId.textContent = account.staffId;
-        badgeClearance.textContent = account.clearance;
-        badgeDept.textContent = account.dept;
-        badgeContractDate.textContent = account.contractDate;
+    // ----- LOGOUT -----
+    navLogoutBtn.addEventListener('click', () => {
+        Auth.logout();
+        app.classList.add('hidden');
+        splashScreen.classList.remove('hidden');
+        splashScreen.style.opacity = '1';
+    });
 
-        // Reset and Render Shift incident reports history
-        notesLogHistory.innerHTML = "";
-        
-        // Add default system entry
-        const sysEntry = document.createElement('div');
-        sysEntry.className = "log-entry static-log";
-        sysEntry.innerHTML = `
-            <span class="log-timestamp">[12:00 AM]</span>
-            <p class="log-text">SYSTEM INITIALIZED. WELCOME BACK TO YOUR CONTRACT PORTAL.</p>
-        `;
-        notesLogHistory.appendChild(sysEntry);
+    // ----- BOOT MAIN APP -----
+    function bootApp(email) {
+        app.classList.remove('hidden');
+        const name = email.split('@')[0];
+        navUserEmail.textContent = name;
+        userAvatarIcon.textContent = name.charAt(0).toUpperCase();
+        renderAnimeGrid(ANIME_LIST);
+        showView('grid');
+    }
 
-        // Render user saved logs
-        if (account.notes && account.notes.length > 0) {
-            account.notes.forEach(note => {
-                const entry = document.createElement('div');
-                entry.className = "log-entry";
-                entry.innerHTML = `
-                    <span class="log-timestamp">[${note.timestamp}]</span>
-                    <p class="log-text">${note.text}</p>
-                `;
-                notesLogHistory.appendChild(entry);
-            });
+    // ----- NAVIGATION -----
+    function showView(view) {
+        viewAnimeGrid.classList.toggle('active', view === 'grid');
+        viewAnimeGrid.classList.toggle('hidden', view !== 'grid');
+        viewCharacters.classList.toggle('active', view === 'characters');
+        viewCharacters.classList.toggle('hidden', view !== 'characters');
+    }
+
+    navLogoBtn.addEventListener('click', () => showView('grid'));
+    backToGridBtn.addEventListener('click', () => showView('grid'));
+
+    // ----- ANIME SEARCH -----
+    animeSearchInput.addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        if (!q) { renderAnimeGrid(ANIME_LIST); return; }
+        const filtered = ANIME_LIST.filter(a => a.title.toLowerCase().includes(q));
+        renderAnimeGrid(filtered);
+    });
+
+    // ----- RENDER ANIME GRID (Netflix-style poster cards) -----
+    function renderAnimeGrid(list) {
+        animeGridContainer.innerHTML = '';
+        if (list.length === 0) {
+            animeGridContainer.innerHTML = '<p style="text-align:center;color:#9999b3;grid-column:1/-1;padding:3rem;">No anime found. Try a different search.</p>';
+            return;
         }
-        
-        scrollNotesConsoleToBottom();
-    }
-
-    function scrollNotesConsoleToBottom() {
-        notesLogHistory.scrollTop = notesLogHistory.scrollHeight;
-    }
-
-    // 9. SAVE PERSISTENT INCIDENT SHIFT NOTE
-    noteForm.addEventListener('submit', () => {
-        const noteText = noteInput.value;
-        if (!noteText.trim()) return;
-
-        const email = Backend.getActiveSessionAccount().email;
-        const newNote = Backend.saveEmployeeNote(email, noteText);
-
-        if (newNote) {
-            Sound.playClick();
-            
-            // Append note to list with clean slide-up animation
-            const entry = document.createElement('div');
-            entry.className = "log-entry";
-            entry.innerHTML = `
-                <span class="log-timestamp">[${newNote.timestamp}]</span>
-                <p class="log-text">${newNote.text}</p>
+        list.forEach(anime => {
+            const card = document.createElement('div');
+            card.className = 'anime-card';
+            card.innerHTML = `
+                <div class="anime-poster-wrap">
+                    <div class="anime-accent-bar" style="background:${anime.color};"></div>
+                    <div class="skeleton skeleton-poster" id="skel-${anime.malId}"></div>
+                    <img class="anime-poster" src="" alt="${anime.title}" style="display:none;">
+                    <div class="anime-hover-overlay">
+                        <div class="explore-pill">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                            Explore Characters
+                        </div>
+                    </div>
+                </div>
+                <div class="anime-card-info">
+                    <div class="anime-card-title">${anime.title}</div>
+                    <div class="anime-card-meta">${anime.genre}</div>
+                </div>
             `;
-            notesLogHistory.appendChild(entry);
-            
-            noteForm.reset();
-            scrollNotesConsoleToBottom();
+            card.addEventListener('click', () => openAnimeRoster(anime));
+            animeGridContainer.appendChild(card);
+
+            // Fetch poster image from Jikan API
+            loadAnimePoster(anime.malId, card);
+        });
+    }
+
+    async function loadAnimePoster(malId, cardEl) {
+        try {
+            const animeData = await JikanAPI.getAnimeById(malId);
+            const imgUrl = animeData.images?.jpg?.large_image_url || animeData.images?.jpg?.image_url || '';
+            const imgEl = cardEl.querySelector('.anime-poster');
+            const skelEl = cardEl.querySelector('.skeleton-poster');
+            if (imgUrl) {
+                imgEl.src = imgUrl;
+                imgEl.onload = () => {
+                    skelEl.style.display = 'none';
+                    imgEl.style.display = 'block';
+                };
+                imgEl.onerror = () => { skelEl.style.display = 'none'; imgEl.style.display = 'block'; };
+            }
+        } catch (e) {
+            console.warn('Failed to load poster for', malId, e);
+        }
+    }
+
+    // ----- OPEN ANIME → CHARACTER ROSTER -----
+    async function openAnimeRoster(anime) {
+        currentAnime = anime;
+        showView('characters');
+        rosterAnimeTitle.textContent = anime.title;
+        rosterAnimeMeta.textContent = 'Loading characters...';
+        charGridContainer.innerHTML = '';
+        charSearchInput.value = '';
+
+        // Show skeleton loaders
+        for (let i = 0; i < 12; i++) {
+            const skel = document.createElement('div');
+            skel.className = 'char-card';
+            skel.innerHTML = `<div class="char-img-wrap"><div class="skeleton" style="width:100%;height:100%;"></div></div>
+                              <div class="char-card-info"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line short"></div></div>`;
+            charGridContainer.appendChild(skel);
+        }
+
+        try {
+            const animeInfo = await JikanAPI.getAnimeById(anime.malId);
+            const posterUrl = animeInfo.images?.jpg?.image_url || '';
+            rosterAnimeImg.src = posterUrl;
+
+            const chars = await JikanAPI.getCharacters(anime.malId);
+            currentCharacters = chars;
+            rosterAnimeMeta.textContent = `${chars.length} Characters`;
+            renderCharacterGrid(chars);
+        } catch (e) {
+            console.error(e);
+            charGridContainer.innerHTML = '<p style="text-align:center;color:#ff6b6b;grid-column:1/-1;padding:2rem;">Failed to load characters. Please try again.</p>';
+            rosterAnimeMeta.textContent = 'Error loading';
+        }
+    }
+
+    // ----- CHARACTER SEARCH -----
+    charSearchInput.addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        if (!q) { renderCharacterGrid(currentCharacters); return; }
+        const filtered = currentCharacters.filter(c => {
+            const name = c.character?.name || '';
+            return name.toLowerCase().includes(q);
+        });
+        renderCharacterGrid(filtered);
+    });
+
+    // ----- RENDER CHARACTER GRID -----
+    function renderCharacterGrid(chars) {
+        charGridContainer.innerHTML = '';
+        if (chars.length === 0) {
+            charGridContainer.innerHTML = '<p style="text-align:center;color:#9999b3;grid-column:1/-1;padding:2rem;">No characters found.</p>';
+            return;
+        }
+        chars.forEach(c => {
+            const char = c.character || {};
+            const role = c.role || 'Supporting';
+            const name = char.name || 'Unknown';
+            const imgUrl = char.images?.jpg?.image_url || '';
+            const roleClass = role === 'Main' ? 'role-main' : 'role-supporting';
+
+            const card = document.createElement('div');
+            card.className = 'char-card';
+            card.innerHTML = `
+                <div class="char-img-wrap">
+                    ${imgUrl
+                        ? `<img class="char-img" src="${imgUrl}" alt="${name}" loading="lazy">`
+                        : `<div class="char-img-placeholder">👤</div>`
+                    }
+                    <div class="char-role-badge ${roleClass}">${role}</div>
+                </div>
+                <div class="char-card-info">
+                    <div class="char-name">${name}</div>
+                    <div class="char-role-text">${role} Character</div>
+                </div>
+            `;
+            card.addEventListener('click', () => openCharacterModal(char, role));
+            charGridContainer.appendChild(card);
+        });
+    }
+
+    // ----- CHARACTER DETAIL MODAL -----
+    async function openCharacterModal(char, role) {
+        charModal.classList.remove('hidden');
+        document.getElementById('modal-char-name').textContent = char.name || 'Unknown';
+        document.getElementById('modal-char-img').src = char.images?.jpg?.image_url || '';
+        document.getElementById('modal-role-badge').textContent = role;
+        document.getElementById('modal-anime-tag').textContent = currentAnime?.title || '';
+        document.getElementById('modal-char-alias').textContent = '';
+        document.getElementById('modal-age').textContent = '—';
+        document.getElementById('modal-status').textContent = '—';
+        document.getElementById('modal-father').textContent = '—';
+        document.getElementById('modal-mother').textContent = '—';
+        document.getElementById('modal-other').textContent = '—';
+        document.getElementById('modal-affil').textContent = '—';
+        document.getElementById('modal-powers').innerHTML = '';
+        document.getElementById('modal-bio').textContent = 'Loading details...';
+
+        // Check our rich local database first
+        const localName = char.name || '';
+        const localData = CHARACTER_DETAILS[localName];
+
+        if (localData) {
+            populateModal(localData, char);
+        } else {
+            // Fetch from API
+            try {
+                const fullData = await JikanAPI.getCharacterFull(char.mal_id);
+                const apiDetails = {
+                    father: '—', mother: '—', other: '—',
+                    affiliation: '—', age: '—', status: '—',
+                    powers: [],
+                    bio: fullData.about || 'No detailed information available for this character.'
+                };
+                // Try to extract nicknames
+                if (fullData.nicknames && fullData.nicknames.length > 0) {
+                    document.getElementById('modal-char-alias').textContent = `Also known as: ${fullData.nicknames.join(', ')}`;
+                }
+                populateModal(apiDetails, char);
+            } catch (e) {
+                document.getElementById('modal-bio').textContent = 'Could not load character details.';
+            }
+        }
+    }
+
+    function populateModal(data, char) {
+        document.getElementById('modal-age').textContent = data.age || '—';
+        document.getElementById('modal-status').textContent = data.status || '—';
+        document.getElementById('modal-father').textContent = data.father || '—';
+        document.getElementById('modal-mother').textContent = data.mother || '—';
+        document.getElementById('modal-other').textContent = data.other || '—';
+        document.getElementById('modal-affil').textContent = data.affiliation || '—';
+        document.getElementById('modal-bio').textContent = data.bio || '—';
+
+        if (data.powers && data.powers.length > 0) {
+            const powersHtml = data.powers.map(p => `<span class="power-tag">${p}</span>`).join('');
+            document.getElementById('modal-powers').innerHTML = powersHtml;
+        } else {
+            document.getElementById('modal-powers').innerHTML = '<span style="color:#555570;font-size:0.85rem;">No known powers listed</span>';
+        }
+
+        // Set alias if available from our DB
+        if (!document.getElementById('modal-char-alias').textContent && char.name) {
+            const nicknames = char.nicknames || [];
+            if (nicknames.length > 0) {
+                document.getElementById('modal-char-alias').textContent = `Also known as: ${nicknames.join(', ')}`;
+            }
+        }
+    }
+
+    // Close modal handlers
+    modalCloseBtn.addEventListener('click', () => charModal.classList.add('hidden'));
+    modalBackdrop.addEventListener('click', () => charModal.classList.add('hidden'));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !charModal.classList.contains('hidden')) {
+            charModal.classList.add('hidden');
         }
     });
-
-    // 10. SECURE SIGN OUT PROCESS
-    logoutBtn.addEventListener('click', () => {
-        if (isTransitioning) return;
-        isTransitioning = true;
-
-        Sound.playClick();
-        staticOverlay.classList.remove('hidden');
-        renderStaticNoise();
-        Sound.startStatic();
-
-        setTimeout(() => {
-            staticOverlay.classList.add('hidden');
-            cancelAnimationFrame(staticAnimFrame);
-            Sound.stopStatic();
-            Sound.stopHum();
-
-            // Clear session cookies/tokens
-            Backend.clearSession();
-            authForm.reset();
-
-            // Swap view
-            dashboardScreen.classList.remove('active');
-            dashboardScreen.classList.add('hidden');
-            
-            landingScreen.classList.remove('hidden');
-            void landingScreen.offsetWidth;
-            landingScreen.classList.add('active');
-
-            isTransitioning = false;
-        }, 1000);
-    });
-
-    // Continuous clock telemetry time loop (pure retro clock aesthetic)
-    setInterval(() => {
-        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        telemetryTime.textContent = timeStr;
-    }, 1000);
 });

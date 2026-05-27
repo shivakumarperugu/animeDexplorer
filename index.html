@@ -3,205 +3,200 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fazbear Portal // Access Control v2.0</title>
-    <!-- Google Fonts for Retro and Technical feel -->
+    <title>AnimeDexplorer — Your Anime Universe</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="crt-enabled">
-    <!-- CRT TV Screen Scanlines & Glitch Layer -->
-    <div class="crt-screen">
-        <div class="scanlines"></div>
-        <div class="crt-vignette"></div>
-        <div class="flicker-overlay"></div>
+<body>
 
-        <!-- 1. LANDING / SPLASH SCREEN -->
-        <section id="landing-screen" class="active">
-            <div class="fnaf-background" style="background-image: url('fnaf_background.png');"></div>
-            <div class="landing-content">
-                <div class="terminal-header">
-                    <span class="pulse-indicator"></span>
-                    <span class="header-text">SYS.BOOT // FAZBEAR_ACCESS_CONTROL</span>
-                </div>
-                
-                <h1 class="glitch-text" data-text="FAZBEAR">FAZBEAR</h1>
-                <h2 class="sub-title">EMPLOYEE GATEWAY PORTAL</h2>
-                
-                <div class="control-box glass">
-                    <div class="audio-control">
-                        <label class="switch-container">
-                            <input type="checkbox" id="sound-toggle" checked>
-                            <span class="slider"></span>
-                        </label>
-                        <span class="control-label">ENABLE AUDIO SYNAPSE FEED</span>
-                    </div>
-                    <div class="system-status">
-                        <span class="status-dot green"></span>
-                        <span class="status-msg">ONLINE (v2.0)</span>
-                    </div>
-                </div>
+    <!-- ====================== SCREEN 1: SPLASH ====================== -->
+    <section id="splash-screen">
+        <div class="splash-bg"></div>
+        <div class="splash-overlay"></div>
+        <div class="splash-content">
+            <div class="splash-logo">
+                <span class="logo-ani">ANIME</span><span class="logo-dex">DEXPLORER</span>
+            </div>
+            <p class="splash-tagline">YOUR ULTIMATE ANIME UNIVERSE</p>
+            <button id="splash-enter-btn" class="splash-btn">
+                <span>ENTER PORTAL</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+        <div class="floating-chars">
+            <div class="float-char" style="left:5%;top:20%;animation-delay:0s;">⚔️</div>
+            <div class="float-char" style="left:90%;top:30%;animation-delay:0.5s;">🔥</div>
+            <div class="float-char" style="left:15%;top:75%;animation-delay:1s;">⚡</div>
+            <div class="float-char" style="left:80%;top:70%;animation-delay:1.5s;">🌊</div>
+            <div class="float-char" style="left:50%;top:10%;animation-delay:0.8s;">✨</div>
+        </div>
+    </section>
 
-                <!-- Continue Button centered below the background card -->
-                <div class="continue-container">
-                    <button id="continue-btn" class="glow-btn">
-                        <span class="btn-static">CONTINUE</span>
-                        <span class="btn-glitch" aria-hidden="true">C0NT1NU3</span>
-                        <span class="btn-underline"></span>
-                    </button>
-                    <p class="btn-help-text">Click to establish secure connection</p>
+    <!-- ====================== SCREEN 2: LOGIN ====================== -->
+    <section id="login-screen" class="hidden">
+        <div class="login-bg"></div>
+        <div class="login-card">
+            <div class="login-logo">
+                <span class="logo-ani">ANIME</span><span class="logo-dex">DEXPLORER</span>
+            </div>
+            <h2 id="login-heading">Welcome Back</h2>
+            <p id="login-sub">Sign in to access your anime universe</p>
+
+            <div id="auth-alert" class="auth-alert hidden">
+                <span id="auth-alert-msg">Invalid credentials</span>
+            </div>
+
+            <form id="auth-form" onsubmit="return false;">
+                <div class="field-group">
+                    <label>Email Address</label>
+                    <input type="email" id="auth-email" placeholder="you@anime.com" required autocomplete="username">
+                </div>
+                <div class="field-group">
+                    <label>Password</label>
+                    <input type="password" id="auth-password" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <button type="submit" id="auth-submit-btn" class="login-submit-btn">
+                    <span id="auth-btn-label">Sign In</span>
+                </button>
+            </form>
+
+            <div class="login-switch">
+                <span id="switch-text">Don't have an account?</span>
+                <button id="switch-mode-btn" class="switch-link">Create Account</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ====================== SCREEN 3: MAIN APP ====================== -->
+    <div id="app" class="hidden">
+
+        <!-- Top Navigation -->
+        <nav class="app-nav">
+            <div class="nav-logo" id="nav-logo-btn">
+                <span class="logo-ani">ANIME</span><span class="logo-dex">DEXPLORER</span>
+            </div>
+            <div class="nav-center" id="search-area">
+                <div class="search-box">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                    <input type="text" id="anime-search-input" placeholder="Search anime...">
                 </div>
             </div>
-            
-            <div class="copyright-notice">
-                &copy; 1987 FAZBEAR ENTERTAINMENT. ALL LOGS & DATA ARE HIGHLY CLASSIFIED.
+            <div class="nav-right">
+                <div class="user-badge" id="user-badge">
+                    <div class="user-avatar" id="user-avatar-icon">A</div>
+                    <span id="nav-user-email">user</span>
+                </div>
+                <button id="nav-logout-btn" class="logout-btn" title="Sign Out">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                </button>
             </div>
-        </section>
+        </nav>
 
-        <!-- 2. TV STATIC / TRANSITION OVERLAY -->
-        <div id="static-overlay" class="hidden">
-            <canvas id="static-canvas"></canvas>
+        <!-- ---- VIEW A: ANIME GRID DASHBOARD ---- -->
+        <div id="view-anime-grid" class="view active">
+            <div class="section-hero">
+                <h1 class="hero-title">🎌 Explore Anime Universes</h1>
+                <p class="hero-sub">Pick a series and discover every character in its world</p>
+            </div>
+
+            <div class="anime-grid" id="anime-grid-container">
+                <!-- Cards rendered by JS -->
+            </div>
         </div>
 
-        <!-- 3. EMPLOYEE LOGIN & REGISTRATION PORTAL -->
-        <section id="login-screen" class="hidden">
-            <div class="login-container glass">
-                <div class="login-header">
-                    <span class="warning-icon"></span>
-                    <h2 id="login-title-text">SECURE TERMINAL GATEWAY</h2>
-                    <p id="login-sub-text">IDENTIFICATION CREDENTIALS REQUIRED</p>
-                </div>
-
-                <!-- Live alert panel for access status -->
-                <div id="access-alert" class="alert-panel hidden">
-                    <span class="alert-indicator"></span>
-                    <span id="alert-message">ALERT: ACCESS DENIED</span>
-                </div>
-
-                <!-- Input Fields Form -->
-                <form id="auth-form" class="auth-form" onsubmit="return false;">
-                    <div class="input-group">
-                        <label for="auth-email">USER_ID (EMAIL) ></label>
-                        <input type="email" id="auth-email" required placeholder="name@fazbear.com" autocomplete="username">
-                        <span class="input-glow"></span>
+        <!-- ---- VIEW B: CHARACTER ROSTER ---- -->
+        <div id="view-characters" class="view hidden">
+            <div class="roster-header">
+                <button id="back-to-grid-btn" class="back-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                    Back
+                </button>
+                <div class="roster-title-block">
+                    <img id="roster-anime-img" src="" alt="" class="roster-anime-thumb">
+                    <div>
+                        <h2 id="roster-anime-title">One Piece</h2>
+                        <p id="roster-anime-meta">Characters</p>
                     </div>
-                    <div class="input-group">
-                        <label for="auth-password">PASSCODE (PASSWORD) ></label>
-                        <input type="password" id="auth-password" required placeholder="••••••••" autocomplete="current-password">
-                        <span class="input-glow"></span>
-                    </div>
-
-                    <button type="submit" id="auth-submit-btn" class="submit-glow-btn">
-                        <span id="btn-submit-text">AUTHORIZE ACCESS</span>
-                    </button>
-                </form>
-
-                <div class="login-footer">
-                    <p id="auth-mode-toggle-text">Don't have a secure employee account?</p>
-                    <button id="auth-mode-toggle-btn" class="toggle-link-btn">CREATE NEW ACCOUNT</button>
+                </div>
+                <div class="roster-search-box">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                    <input type="text" id="char-search-input" placeholder="Search characters...">
                 </div>
             </div>
-        </section>
 
-        <!-- 4. EMPLOYEES CLEARANCE STAFF DASHBOARD -->
-        <main id="dashboard-screen" class="hidden">
-            <!-- Nav bar -->
-            <header class="terminal-nav">
-                <div class="brand">
-                    <div class="terminal-logo"></div>
-                    <span class="brand-name">FAZ-PORTAL // CLEARANCE: LEVEL 4</span>
+            <div class="character-grid" id="character-grid-container">
+                <!-- Character cards rendered by JS -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ====================== CHARACTER DETAIL MODAL ====================== -->
+    <div id="char-modal" class="char-modal hidden">
+        <div class="modal-backdrop" id="modal-backdrop"></div>
+        <div class="modal-card">
+            <button class="modal-close-btn" id="modal-close-btn">✕</button>
+
+            <div class="modal-layout">
+                <!-- Left: Image -->
+                <div class="modal-img-side">
+                    <img id="modal-char-img" src="" alt="" class="modal-char-img">
+                    <div class="modal-role-badge" id="modal-role-badge">MAIN</div>
                 </div>
-                <div class="dashboard-controls">
-                    <button id="logout-btn" class="nav-btn danger-pulse">SIGN OUT</button>
-                </div>
-                <div class="status-telemetry">
-                    <span class="telemetry-item">STATUS: <span class="green-text">LOGGED IN</span></span>
-                    <span class="telemetry-item">TIME: <span id="telemetry-time">12:00 AM</span></span>
-                </div>
-            </header>
 
-            <div class="dashboard-content">
-                <!-- Dual Panel Design -->
-                <div class="staff-layout">
-                    <!-- Left: Employee Profile Badge Card -->
-                    <section class="staff-badge glass">
-                        <div class="badge-header">
-                            <span class="badge-corp">FAZBEAR ENTERTAINMENT INC.</span>
-                            <span class="badge-title">OFFICIAL IDENTIFICATION CARD</span>
-                        </div>
-                        
-                        <div class="badge-profile-layout">
-                            <div class="profile-photo-box">
-                                <!-- Silicon endoskeleton silhouette for employee avatar -->
-                                <svg viewBox="0 0 100 100" class="profile-svg-avatar">
-                                    <circle cx="50" cy="35" r="18" fill="none" stroke="var(--neon-blue)" stroke-width="2"/>
-                                    <path d="M 25 80 C 25 60, 75 60, 75 80" fill="none" stroke="var(--neon-blue)" stroke-width="2"/>
-                                    <circle cx="44" cy="32" r="2" fill="var(--neon-blue)"/>
-                                    <circle cx="56" cy="32" r="2" fill="var(--neon-blue)"/>
-                                    <line x1="50" y1="53" x2="50" y2="78" stroke="var(--neon-blue)" stroke-width="2"/>
-                                </svg>
-                                <div class="scanner-bar"></div>
-                            </div>
-                            
-                            <div class="badge-details">
-                                <div class="badge-field">
-                                    <span class="field-label">EMPLOYEE EMAIL:</span>
-                                    <span class="field-val" id="badge-email">perug@fazbear.com</span>
-                                </div>
-                                <div class="badge-field">
-                                    <span class="field-label">ASSIGNED STAFF ID:</span>
-                                    <span class="field-val" id="badge-staff-id">AX-1987-9923</span>
-                                </div>
-                                <div class="badge-field">
-                                    <span class="field-label">CLEARANCE STATUS:</span>
-                                    <span class="field-val badge-alert" id="badge-clearance">LEVEL 4 - NIGHT WATCHMAN</span>
-                                </div>
-                                <div class="badge-field">
-                                    <span class="field-label">DEPARTMENT:</span>
-                                    <span class="field-val" id="badge-dept">SECURITY & ASSET CONTROL</span>
-                                </div>
-                                <div class="badge-field">
-                                    <span class="field-label">CONTRACT DATE:</span>
-                                    <span class="field-val" id="badge-contract-date">1987-05-27</span>
-                                </div>
-                            </div>
-                        </div>
+                <!-- Right: Details -->
+                <div class="modal-details-side scrollbar-custom">
+                    <div class="modal-anime-tag" id="modal-anime-tag">One Piece</div>
+                    <h2 class="modal-char-name" id="modal-char-name">Monkey D. Luffy</h2>
+                    <p class="modal-char-alias" id="modal-char-alias">Alias: —</p>
 
-                        <!-- Barcode design for card verification -->
-                        <div class="badge-barcode">
-                            <div class="barcode-lines"></div>
-                            <span class="barcode-number">FAZ-7822-1987-SECURE</span>
+                    <div class="modal-info-grid">
+                        <div class="info-block">
+                            <span class="info-label">👤 Age</span>
+                            <span class="info-val" id="modal-age">—</span>
                         </div>
-                    </section>
-
-                    <!-- Right: Interactive Employee Shift Log Terminal -->
-                    <section class="staff-console glass">
-                        <div class="console-header">
-                            <h3>SHIFT JOURNAL & INCIDENT REPORTS</h3>
-                            <span class="console-subtitle">ALL SHIFT LOGS ARE SAVED TO BACKEND PROFILE</span>
+                        <div class="info-block">
+                            <span class="info-label">📍 Status</span>
+                            <span class="info-val" id="modal-status">—</span>
                         </div>
-
-                        <!-- Scrollable Log History -->
-                        <div class="console-log-history scrollbar-custom" id="notes-log-history">
-                            <div class="log-entry static-log">
-                                <span class="log-timestamp">[12:00 AM]</span>
-                                <p class="log-text">SYSTEM INITIALIZED. WELCOME TO YOUR SHIFT. REPORT ALL UNUSUAL ACTIVITY IMMEDIATELY.</p>
-                            </div>
+                        <div class="info-block">
+                            <span class="info-label">👨 Father</span>
+                            <span class="info-val" id="modal-father">—</span>
                         </div>
+                        <div class="info-block">
+                            <span class="info-label">👩 Mother</span>
+                            <span class="info-val" id="modal-mother">—</span>
+                        </div>
+                        <div class="info-block">
+                            <span class="info-label">👴 Mentor/Grandfather</span>
+                            <span class="info-val" id="modal-other">—</span>
+                        </div>
+                        <div class="info-block">
+                            <span class="info-label">🏠 Affiliation</span>
+                            <span class="info-val" id="modal-affil">—</span>
+                        </div>
+                    </div>
 
-                        <!-- Interactive typing pad -->
-                        <form id="note-form" class="note-form" onsubmit="return false;">
-                            <div class="textarea-group">
-                                <span class="prompt">></span>
-                                <input type="text" id="note-input" placeholder="Type incident log (e.g. Chica moved to dining room...) and press Enter" required autocomplete="off">
-                            </div>
-                            <button type="submit" id="save-note-btn" class="save-note-btn">SUBMIT REPORT</button>
-                        </form>
-                    </section>
+                    <div class="modal-section">
+                        <h4>⚡ Powers & Abilities</h4>
+                        <div class="powers-list" id="modal-powers"></div>
+                    </div>
+
+                    <div class="modal-section">
+                        <h4>📖 About</h4>
+                        <p class="modal-bio" id="modal-bio">—</p>
+                    </div>
                 </div>
             </div>
-        </main>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="loader-ring"></div>
+        <p id="loading-text">Loading...</p>
     </div>
 
     <script src="app.js"></script>
