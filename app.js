@@ -37,7 +37,20 @@ const Auth = {
         return email;
     },
     getSession() { return localStorage.getItem(this.SESSION_KEY); },
-    logout() { localStorage.removeItem(this.SESSION_KEY); }
+    logout() { localStorage.removeItem(this.SESSION_KEY); },
+    findAccount(email) {
+        email = email.toLowerCase().trim();
+        return this.getAccounts().find(a => a.email === email) || null;
+    },
+    updatePassword(email, newPassword) {
+        email = email.toLowerCase().trim();
+        if (newPassword.length < 4) throw new Error('Password must be at least 4 characters');
+        const accounts = this.getAccounts();
+        const idx = accounts.findIndex(a => a.email === email);
+        if (idx === -1) throw new Error('Account not found');
+        accounts[idx].password = btoa(newPassword);
+        this.saveAccounts(accounts);
+    }
 };
 
 // ============================================================
@@ -734,5 +747,240 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key === 'Escape' && !charModal.classList.contains('hidden')) {
             charModal.classList.add('hidden');
         }
+        if (e.key === 'Escape' && !forgotModal.classList.contains('hidden')) {
+            closeForgotModal();
+        }
     });
+
+    // ============================================================
+    // FORGOT PASSWORD FLOW
+    // ============================================================
+    const forgotModal      = document.getElementById('forgot-modal');
+    const forgotBackdrop   = document.getElementById('forgot-backdrop');
+    const forgotCloseBtn   = document.getElementById('forgot-close-btn');
+    const forgotPasswordBtn= document.getElementById('forgot-password-btn');
+    const forgotEmailForm  = document.getElementById('forgot-email-form');
+    const forgotEmailInput = document.getElementById('forgot-email');
+    const forgotAlert      = document.getElementById('forgot-alert');
+    const forgotAlertMsg   = document.getElementById('forgot-alert-msg');
+    const forgotSentEmail  = document.getElementById('forgot-sent-email');
+    const otpForm          = document.getElementById('otp-form');
+    const otpAlert         = document.getElementById('otp-alert');
+    const otpAlertMsg      = document.getElementById('otp-alert-msg');
+    const otpBoxes         = document.querySelectorAll('.otp-box');
+    const otpCountdown     = document.getElementById('otp-countdown');
+    const otpTimerText     = document.getElementById('otp-timer-text');
+    const resendOtpBtn     = document.getElementById('resend-otp-btn');
+    const resetForm        = document.getElementById('reset-form');
+    const resetAlert       = document.getElementById('reset-alert');
+    const resetAlertMsg    = document.getElementById('reset-alert-msg');
+    const resetPassword    = document.getElementById('reset-password');
+    const resetConfirm     = document.getElementById('reset-confirm');
+    const forgotDoneBtn    = document.getElementById('forgot-done-btn');
+    const emailToast       = document.getElementById('email-toast');
+    const toastOtpCode     = document.getElementById('toast-otp-code');
+    const toastCloseBtn    = document.getElementById('toast-close-btn');
+
+    const forgotSteps = [
+        document.getElementById('forgot-step-1'),
+        document.getElementById('forgot-step-2'),
+        document.getElementById('forgot-step-3'),
+        document.getElementById('forgot-step-4')
+    ];
+
+    let currentOTP = '';
+    let forgotEmail = '';
+    let otpTimerInterval = null;
+    let toastTimeout = null;
+
+    function showForgotStep(stepIdx) {
+        forgotSteps.forEach((s, i) => {
+            s.classList.toggle('hidden', i !== stepIdx);
+        });
+    }
+
+    function generateOTP() {
+        return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    function startOtpTimer() {
+        let seconds = 60;
+        otpCountdown.textContent = seconds;
+        otpTimerText.classList.remove('hidden');
+        resendOtpBtn.classList.add('hidden');
+        clearInterval(otpTimerInterval);
+        otpTimerInterval = setInterval(() => {
+            seconds--;
+            otpCountdown.textContent = seconds;
+            if (seconds <= 0) {
+                clearInterval(otpTimerInterval);
+                otpTimerText.classList.add('hidden');
+                resendOtpBtn.classList.remove('hidden');
+            }
+        }, 1000);
+    }
+
+    function showEmailToast(otp) {
+        toastOtpCode.textContent = otp;
+        emailToast.classList.remove('hidden', 'hiding');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => hideEmailToast(), 15000);
+    }
+
+    function hideEmailToast() {
+        emailToast.classList.add('hiding');
+        setTimeout(() => {
+            emailToast.classList.add('hidden');
+            emailToast.classList.remove('hiding');
+        }, 400);
+    }
+
+    function closeForgotModal() {
+        forgotModal.classList.add('hidden');
+        clearInterval(otpTimerInterval);
+        hideEmailToast();
+        // Reset all steps
+        showForgotStep(0);
+        forgotEmailInput.value = '';
+        resetPassword.value = '';
+        resetConfirm.value = '';
+        otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
+        forgotAlert.classList.add('hidden');
+        otpAlert.classList.add('hidden');
+        resetAlert.classList.add('hidden');
+    }
+
+    // Open forgot password modal
+    forgotPasswordBtn.addEventListener('click', () => {
+        forgotModal.classList.remove('hidden');
+        showForgotStep(0);
+        forgotEmailInput.value = authEmail.value || '';
+        forgotEmailInput.focus();
+    });
+
+    // Close handlers
+    forgotCloseBtn.addEventListener('click', closeForgotModal);
+    forgotBackdrop.addEventListener('click', closeForgotModal);
+
+    // STEP 1: Send OTP
+    forgotEmailForm.addEventListener('submit', () => {
+        forgotAlert.classList.add('hidden');
+        const email = forgotEmailInput.value.toLowerCase().trim();
+        const acc = Auth.findAccount(email);
+        if (!acc) {
+            forgotAlertMsg.textContent = 'No account found with this email address';
+            forgotAlert.classList.remove('hidden');
+            return;
+        }
+        forgotEmail = email;
+        currentOTP = generateOTP();
+        forgotSentEmail.textContent = email;
+        showForgotStep(1);
+        startOtpTimer();
+        otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
+        otpBoxes[0].focus();
+        // Show OTP in email toast notification
+        setTimeout(() => showEmailToast(currentOTP), 600);
+    });
+
+    // OTP Box auto-advance and navigation
+    otpBoxes.forEach((box, idx) => {
+        box.addEventListener('input', (e) => {
+            const val = e.target.value.replace(/[^0-9]/g, '');
+            e.target.value = val;
+            if (val) {
+                box.classList.add('filled');
+                box.classList.remove('error');
+                if (idx < 5) otpBoxes[idx + 1].focus();
+            } else {
+                box.classList.remove('filled');
+            }
+        });
+        box.addEventListener('keydown', (e) => {
+            if (e.key === 'Backspace' && !box.value && idx > 0) {
+                otpBoxes[idx - 1].focus();
+                otpBoxes[idx - 1].value = '';
+                otpBoxes[idx - 1].classList.remove('filled');
+            }
+        });
+        box.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const paste = (e.clipboardData.getData('text') || '').replace(/[^0-9]/g, '').slice(0, 6);
+            paste.split('').forEach((ch, i) => {
+                if (otpBoxes[i]) {
+                    otpBoxes[i].value = ch;
+                    otpBoxes[i].classList.add('filled');
+                }
+            });
+            if (paste.length > 0) otpBoxes[Math.min(paste.length, 5)].focus();
+        });
+    });
+
+    // Resend OTP
+    resendOtpBtn.addEventListener('click', () => {
+        currentOTP = generateOTP();
+        startOtpTimer();
+        otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
+        otpBoxes[0].focus();
+        showEmailToast(currentOTP);
+    });
+
+    // STEP 2: Verify OTP
+    otpForm.addEventListener('submit', () => {
+        otpAlert.classList.add('hidden');
+        const entered = Array.from(otpBoxes).map(b => b.value).join('');
+        if (entered.length < 6) {
+            otpAlertMsg.textContent = 'Please enter all 6 digits';
+            otpAlert.classList.remove('hidden');
+            otpBoxes.forEach(b => { if (!b.value) b.classList.add('error'); });
+            return;
+        }
+        if (entered !== currentOTP) {
+            otpAlertMsg.textContent = 'Incorrect OTP. Please check and try again.';
+            otpAlert.classList.remove('hidden');
+            otpBoxes.forEach(b => b.classList.add('error'));
+            return;
+        }
+        // OTP verified!
+        hideEmailToast();
+        clearInterval(otpTimerInterval);
+        showForgotStep(2);
+        resetPassword.focus();
+    });
+
+    // STEP 3: Reset Password
+    resetForm.addEventListener('submit', () => {
+        resetAlert.classList.add('hidden');
+        const pw = resetPassword.value;
+        const confirm = resetConfirm.value;
+        if (pw.length < 4) {
+            resetAlertMsg.textContent = 'Password must be at least 4 characters';
+            resetAlert.classList.remove('hidden');
+            return;
+        }
+        if (pw !== confirm) {
+            resetAlertMsg.textContent = 'Passwords do not match';
+            resetAlert.classList.remove('hidden');
+            return;
+        }
+        try {
+            Auth.updatePassword(forgotEmail, pw);
+            showForgotStep(3);
+        } catch (e) {
+            resetAlertMsg.textContent = e.message;
+            resetAlert.classList.remove('hidden');
+        }
+    });
+
+    // STEP 4: Done — go back to login
+    forgotDoneBtn.addEventListener('click', () => {
+        closeForgotModal();
+        // Pre-fill the login email
+        authEmail.value = forgotEmail;
+        authPassword.value = '';
+        authPassword.focus();
+    });
+
+    // Toast close
+    toastCloseBtn.addEventListener('click', hideEmailToast);
 });

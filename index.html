@@ -66,8 +66,108 @@
                 <span id="switch-text">Don't have an account?</span>
                 <button id="switch-mode-btn" class="switch-link">Create Account</button>
             </div>
+
+            <div class="forgot-link-wrap">
+                <button id="forgot-password-btn" class="forgot-link">Forgot Password?</button>
+            </div>
         </div>
     </section>
+
+    <!-- ====================== FORGOT PASSWORD MODAL ====================== -->
+    <div id="forgot-modal" class="forgot-modal hidden">
+        <div class="forgot-backdrop" id="forgot-backdrop"></div>
+        <div class="forgot-card">
+            <button class="modal-close-btn" id="forgot-close-btn">✕</button>
+
+            <!-- STEP 1: Enter Email -->
+            <div id="forgot-step-1" class="forgot-step">
+                <div class="forgot-icon">🔑</div>
+                <h3>Forgot Password?</h3>
+                <p>Enter your registered email address. We'll send a 6-digit OTP to verify your identity.</p>
+                <div id="forgot-alert" class="auth-alert hidden">
+                    <span id="forgot-alert-msg">Error</span>
+                </div>
+                <form id="forgot-email-form" onsubmit="return false;">
+                    <div class="field-group">
+                        <label>Email Address</label>
+                        <input type="email" id="forgot-email" placeholder="you@anime.com" required>
+                    </div>
+                    <button type="submit" class="login-submit-btn">Send OTP</button>
+                </form>
+            </div>
+
+            <!-- STEP 2: Enter OTP -->
+            <div id="forgot-step-2" class="forgot-step hidden">
+                <div class="forgot-icon">📩</div>
+                <h3>Enter OTP</h3>
+                <p>A 6-digit code was sent to <strong id="forgot-sent-email">your email</strong></p>
+                <div id="otp-alert" class="auth-alert hidden">
+                    <span id="otp-alert-msg">Error</span>
+                </div>
+                <form id="otp-form" onsubmit="return false;">
+                    <div class="otp-input-group">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="0" inputmode="numeric" autocomplete="one-time-code">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="1" inputmode="numeric">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="2" inputmode="numeric">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="3" inputmode="numeric">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="4" inputmode="numeric">
+                        <input type="text" maxlength="1" class="otp-box" data-idx="5" inputmode="numeric">
+                    </div>
+                    <div class="otp-timer">
+                        <span id="otp-timer-text">Resend OTP in <strong id="otp-countdown">60</strong>s</span>
+                        <button type="button" id="resend-otp-btn" class="switch-link hidden">Resend OTP</button>
+                    </div>
+                    <button type="submit" class="login-submit-btn">Verify OTP</button>
+                </form>
+            </div>
+
+            <!-- STEP 3: New Password -->
+            <div id="forgot-step-3" class="forgot-step hidden">
+                <div class="forgot-icon">🔒</div>
+                <h3>Set New Password</h3>
+                <p>Create a strong new password for your account</p>
+                <div id="reset-alert" class="auth-alert hidden">
+                    <span id="reset-alert-msg">Error</span>
+                </div>
+                <form id="reset-form" onsubmit="return false;">
+                    <div class="field-group">
+                        <label>New Password</label>
+                        <input type="password" id="reset-password" placeholder="New password" required autocomplete="new-password">
+                    </div>
+                    <div class="field-group">
+                        <label>Confirm Password</label>
+                        <input type="password" id="reset-confirm" placeholder="Confirm password" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="login-submit-btn">Reset Password</button>
+                </form>
+            </div>
+
+            <!-- STEP 4: Success -->
+            <div id="forgot-step-4" class="forgot-step hidden">
+                <div class="forgot-icon success-icon">✅</div>
+                <h3>Password Reset Successful!</h3>
+                <p>Your password has been updated. You can now sign in with your new password.</p>
+                <button id="forgot-done-btn" class="login-submit-btn">Back to Sign In</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================== EMAIL NOTIFICATION TOAST ====================== -->
+    <div id="email-toast" class="email-toast hidden">
+        <div class="toast-header">
+            <div class="toast-icon">📧</div>
+            <div class="toast-meta">
+                <strong>New Email</strong>
+                <span class="toast-from">noreply@animedexplorer.com</span>
+            </div>
+            <button class="toast-close" id="toast-close-btn">✕</button>
+        </div>
+        <div class="toast-body">
+            <p class="toast-subject">Your AnimeDexplorer OTP Code</p>
+            <p class="toast-otp-display">Your OTP: <strong id="toast-otp-code">------</strong></p>
+            <p class="toast-note">This code expires in 60 seconds.</p>
+        </div>
+    </div>
 
     <!-- ====================== SCREEN 3: MAIN APP ====================== -->
     <div id="app" class="hidden">
