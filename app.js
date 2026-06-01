@@ -107,6 +107,10 @@ const ANIME_LIST = [
     { malId: 38000, title: 'Demon Slayer',           color: '#dc143c', genre: 'Action / Supernatural' },
     { malId: 269,   title: 'Bleach',                 color: '#6a0dad', genre: 'Action / Supernatural' },
     { malId: 31964, title: 'My Hero Academia',       color: '#2ecc71', genre: 'Action / Superhero' },
+    { malId: 37521, title: 'Vinland Saga',            color: '#5b7c99', genre: 'Action / Historical' },
+    { malId: 52299, title: 'Solo Leveling',           color: '#7b2ff7', genre: 'Action / Fantasy' },
+    { malId: 263,   title: 'Hajime no Ippo',          color: '#d4a017', genre: 'Sports / Boxing' },
+    { malId: 58567, title: 'Sakamoto Days',           color: '#2d3436', genre: 'Action / Comedy' },
 ];
 
 // ============================================================
@@ -390,6 +394,174 @@ const CHARACTER_DETAILS = {
         age: '50s', status: 'Alive (Quirkless)',
         powers: ['One For All (formerly)', 'United States of Smash', 'Detroit Smash', 'Texas Smash', 'Superhuman Strength/Speed'],
         bio: 'All Might (Toshinori Yagi) was the Symbol of Peace and the greatest hero of his era. He inherited One For All from Nana Shimura and used it to maintain peace for decades. After being severely injured by All For One, he passed his quirk to Izuku Midoriya and retired.'
+    },
+
+    // ===== VINLAND SAGA =====
+    'Thorfinn': {
+        father: 'Thors Snorresson (deceased)', mother: 'Helga',
+        other: 'Sister: Ylva, Mentor/Enemy: Askeladd',
+        affiliation: 'Former Askeladd\'s Band / Ketil\'s Farm / Eastern Expedition',
+        age: '~22 (Season 2)', status: 'Alive',
+        powers: ['Dual Dagger Combat', 'Superhuman Speed & Agility', 'Battle Instinct (Warrior Training)', 'Incredible Endurance', 'Pacifist Philosophy (Post-Growth)'],
+        bio: 'Thorfinn is the son of Thors, the legendary Jomsviking warrior. After witnessing his father\'s death at the hands of Askeladd, he dedicated his youth to revenge. Over time, he abandoned violence and sought to create a peaceful land called "Vinland" — a paradise free of war and slavery.'
+    },
+    'Askeladd': {
+        father: 'Olaf (Norse chieftain)', mother: 'Lydia (Welsh noblewoman, deceased)',
+        other: 'Real Name: Lucius Artorius Castus, Descendant of Artorius',
+        affiliation: 'Askeladd\'s Band (Leader)',
+        age: '~50 (at death)', status: 'Deceased',
+        powers: ['Master Swordsmanship', 'Genius-Level Strategy & Manipulation', 'Political Cunning', 'Deception & Acting', 'Leadership'],
+        bio: 'Askeladd was a cunning Viking mercenary leader who killed Thors and became Thorfinn\'s nemesis. He was secretly of Welsh royal descent and harbored a deep hatred for the Danes who enslaved his mother. He sacrificed his life to protect Prince Canute and Wales from King Sweyn\'s invasion.'
+    },
+    'Canute': {
+        father: 'King Sweyn Forkbeard', mother: 'Unknown',
+        other: 'Brother: Prince Harald',
+        affiliation: 'King of Denmark & England',
+        age: '~18-20', status: 'Alive',
+        powers: ['Political Authority (King)', 'Strategic Mind', 'Royal Charisma', 'Swordsmanship (Basic)', 'Iron Will'],
+        bio: 'Prince Canute started as a timid, feminine prince who could barely speak. After Askeladd\'s death and a spiritual awakening, he transformed into a ruthless and ambitious king. He conquered England and Denmark, seeking to create a "paradise on earth" — an utopia achieved through power and blood.'
+    },
+    'Thorkell': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Great-uncle of Thorfinn (brother of Thors\'s father)',
+        affiliation: 'Jomsvikings / English Army / Canute\'s Forces',
+        age: '~50s', status: 'Alive',
+        powers: ['Superhuman Strength', 'Giant Stature', 'Log-Throwing', 'Dual Axe Combat', 'Near-Indestructible Durability', 'Battle Mania'],
+        bio: 'Thorkell the Tall is a legendary Jomsviking warrior of enormous size and monstrous strength. He fights for the sheer joy of battle and frequently switches sides to whichever offers a better fight. He can hurl logs like javelins and cleave through multiple soldiers with a single swing.'
+    },
+    'Einar': {
+        father: 'Unknown (deceased, killed by Danes)', mother: 'Unknown (deceased)',
+        other: 'Sister: Lotta (deceased, enslaved)',
+        affiliation: 'Ketil\'s Farm (Former Slave) / Thorfinn\'s Companion',
+        age: '~20s', status: 'Alive',
+        powers: ['Farming Expertise', 'Physical Endurance', 'Moral Compass', 'Determination', 'Basic Combat'],
+        bio: 'Einar was a free farmer whose family was killed and enslaved by Danish raiders. He became a slave on Ketil\'s farm where he met Thorfinn. Together they worked the wheat fields and Einar became Thorfinn\'s closest friend, helping him find redemption and a reason to live beyond revenge.'
+    },
+
+    // ===== SOLO LEVELING =====
+    'Sung Jinwoo': {
+        father: 'Sung Il-Hwan (S-Rank Hunter, missing)', mother: 'Sung Kyung-Hee',
+        other: 'Sister: Sung Jinah, Shadow Monarch (Ashborn)',
+        affiliation: 'Ahjin Guild (Founder) / Shadow Monarch',
+        age: '24', status: 'Alive',
+        powers: ['Shadow Extraction', 'Shadow Preservation', 'Ruler\'s Authority (Telekinesis)', 'Domain of the Monarch', 'Shadow Army Command', 'Infinite Regeneration', 'Dragon\'s Fear'],
+        bio: 'Sung Jinwoo was once the weakest E-Rank Hunter, nicknamed "The World\'s Weakest." After a deadly double dungeon incident, he became the sole Player of a mysterious System that lets him level up infinitely. He inherited the power of the Shadow Monarch Ashborn, commanding an army of shadows extracted from the dead.'
+    },
+    'Cha Hae-In': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Guild: Hunters Guild (Vice Master)',
+        affiliation: 'Hunters Guild / Korean S-Rank Hunter',
+        age: '~23', status: 'Alive',
+        powers: ['S-Rank Swordsmanship', 'Enhanced Speed & Reflexes', 'Mana Sensitivity (Smell)', 'Blade Dance', 'Sword of Light'],
+        bio: 'Cha Hae-In is one of only 10 S-Rank Hunters in Korea and the Vice Master of the Hunters Guild. She has a unique ability to smell mana, and most hunters smell terrible to her — except Jinwoo, who smells pleasant. She is one of the strongest melee fighters in the series.'
+    },
+    'Go Gun-Hee': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Position: Chairman of the Korean Hunter Association',
+        affiliation: 'Korean Hunter Association (Chairman)',
+        age: '70s', status: 'Deceased',
+        powers: ['Former S-Rank Power', 'Political Authority', 'Keen Strategic Judgment', 'National-Level Influence'],
+        bio: 'Go Gun-Hee was the elderly Chairman of the Korean Hunter Association. Despite his old age, he was a former S-Rank Hunter. He supported Jinwoo from the shadows, recognizing his incredible potential. He died protecting Korea during the Monarchs\' invasion.'
+    },
+    'Igris': {
+        father: 'N/A (Shadow Soldier)', mother: 'N/A',
+        other: 'Former: Red Knight of the Demon Castle',
+        affiliation: 'Jinwoo\'s Shadow Army (Marshal Grade)',
+        age: 'Unknown (Ancient)', status: 'Active (Shadow)',
+        powers: ['Marshal-Grade Shadow Soldier', 'Master Swordsmanship', 'Shadow Exchange', 'Immense Loyalty', 'Armor Manifestation'],
+        bio: 'Igris was originally the loyal Red Knight guarding the Demon Castle\'s throne. After being defeated by Jinwoo, he was extracted as a shadow soldier and became one of his most powerful and loyal warriors. He was later promoted to Marshal grade.'
+    },
+    'Beru': {
+        father: 'N/A (Shadow Soldier)', mother: 'N/A',
+        other: 'Former: Ant King of Jeju Island',
+        affiliation: 'Jinwoo\'s Shadow Army (Marshal Grade)',
+        age: 'N/A', status: 'Active (Shadow)',
+        powers: ['Marshal-Grade Shadow Soldier', 'Superhuman Strength', 'Flight', 'Poison Fangs', 'Regeneration', 'Speech Ability'],
+        bio: 'Beru was the terrifying Ant King who single-handedly killed multiple S-Rank Hunters during the Jeju Island raid. After being killed and extracted by Jinwoo, he became his most powerful shadow soldier, fiercely loyal and capable of speech — often comedically devoted to his "King."'
+    },
+
+    // ===== HAJIME NO IPPO =====
+    'Makunouchi Ippo': {
+        father: 'Makunouchi Kazuo (deceased, fisherman)', mother: 'Makunouchi Hiroko',
+        other: 'Trainer: Kamogawa Genji, Rival: Miyata Ichirou',
+        affiliation: 'Kamogawa Boxing Gym / Japanese Featherweight Champion',
+        age: '~20s', status: 'Alive (Retired)',
+        powers: ['Dempsey Roll', 'Peek-a-Boo Style', 'Gazelle Punch', 'Liver Blow', 'Iron Will & Chin', 'Incredible Punching Power'],
+        bio: 'Makunouchi Ippo was a shy, bullied high schooler who discovered boxing through Takamura. He became the Japanese Featherweight Champion with his devastating in-fighting style and signature Dempsey Roll. Despite his gentle nature, his punching power rivals world-class fighters.'
+    },
+    'Takamura Mamoru': {
+        father: 'Takamura (wealthy family)', mother: 'Unknown',
+        other: 'Trainer: Kamogawa Genji',
+        affiliation: 'Kamogawa Boxing Gym / World Middleweight Champion',
+        age: '~28', status: 'Alive (Active)',
+        powers: ['World-Class Boxing', 'Bear Killer Punch', 'Superhuman Athleticism', 'Multiple Weight Class Champion', 'Devastating Counter-Punching'],
+        bio: 'Takamura Mamoru is a once-in-a-lifetime boxing genius and the pride of Kamogawa Gym. He conquered the world stage by becoming the WBC Junior Middleweight and Middleweight Champion. He famously killed a bear with his fists in the mountains and is known for his wild personality.'
+    },
+    'Miyata Ichirou': {
+        father: 'Miyata Sr. (former boxer)', mother: 'Unknown',
+        other: 'Rival: Makunouchi Ippo',
+        affiliation: 'Kawahara Boxing Gym / OPBF Featherweight Champion',
+        age: '~20s', status: 'Alive (Active)',
+        powers: ['Counter-Punching Genius', 'Jolt Counter', 'Cross Counter', 'Incredible Footwork & Speed', 'Technical Boxing Mastery'],
+        bio: 'Miyata Ichirou is Ippo\'s eternal rival and a counter-punching prodigy. His father was a former boxer, and Miyata fights to surpass him. His Jolt Counter can knock out any opponent with their own momentum turned against them. He became the OPBF Featherweight Champion.'
+    },
+    'Kamogawa Genji': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Rival: Nekota Ginpachi, Partner: Yagi Haruhiko',
+        affiliation: 'Kamogawa Boxing Gym (Head Trainer/Owner)',
+        age: '80s', status: 'Alive',
+        powers: ['Master Boxing Trainer', 'Iron Fist (Former Boxer)', 'Tekken (Iron Fist) Style', 'Legendary Experience', 'Strategic Fight Planning'],
+        bio: 'Kamogawa Genji is the legendary head trainer of Kamogawa Boxing Gym. A former post-war boxer himself, he fought with bare fists and developed the devastating "Tekken" style. He trained Ippo and Takamura into world-class fighters, and his coaching wisdom is unmatched.'
+    },
+    'Sendo Takeshi': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Grandmother raised him, Rival: Ippo',
+        affiliation: 'Naniwa Boxing Club / Japanese Featherweight Contender',
+        age: '~20s', status: 'Alive (Active)',
+        powers: ['Smash (Uppercut-Hook Hybrid)', 'Wild Fighting Instinct', 'Incredible Durability', 'Berserker Mode', 'Raw Punching Power'],
+        bio: 'Sendo Takeshi is the "Naniwa Tiger" from Osaka and one of Ippo\'s fiercest rivals. He fights with raw instinct and savage power, using his signature Smash — a devastating swing that combines an uppercut with a hook. His wild fighting style and iron chin make him one of the most dangerous featherweights.'
+    },
+
+    // ===== SAKAMOTO DAYS =====
+    'Taro Sakamoto': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Wife: Aoi Sakamoto, Daughter: Hana Sakamoto',
+        affiliation: 'Former ORDER Assassin / Sakamoto\'s Store (Owner)',
+        age: '~33', status: 'Alive',
+        powers: ['Legendary Assassin Skills', 'Superhuman Reflexes', 'Weapon Mastery (Any Object)', 'Peak Combat IQ', 'Improvised Weapon Expert', 'Extreme Durability'],
+        bio: 'Taro Sakamoto was once the greatest assassin in the world, feared by all in the underworld. After falling in love with convenience store clerk Aoi, he retired and gained weight. Despite his round appearance, he retains every ounce of his terrifying combat ability, using everyday store items as lethal weapons.'
+    },
+    'Shin Asakura': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Partner: Sakamoto, Mentor: Sakamoto',
+        affiliation: 'Sakamoto\'s Partner / Former Hitman Apprentice',
+        age: '~20s', status: 'Alive',
+        powers: ['Telepathy (Mind Reading)', 'Skilled Combatant', 'Quick Learner', 'Gun Proficiency', 'Psychic Communication'],
+        bio: 'Shin Asakura is a young hitman and Sakamoto\'s partner. He possesses the rare ability of telepathy, allowing him to read people\'s thoughts. This makes him an excellent interrogator and combatant. He initially came to kill Sakamoto but ended up working at his convenience store.'
+    },
+    'Heisuke Mashimo': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Affiliation: Lu Xiaotang\'s associate',
+        affiliation: 'Former Assassin / Sakamoto\'s Ally',
+        age: '~20s', status: 'Alive',
+        powers: ['Hypnosis', 'Slick Movement', 'Social Manipulation', 'Handgun Combat', 'Disguise Master'],
+        bio: 'Heisuke Mashimo is a former assassin who specializes in hypnosis. He can put targets to sleep or manipulate their actions through eye contact and vocal commands. Despite his dangerous ability, he has a laid-back personality and became one of Sakamoto\'s trusted allies.'
+    },
+    'Lu Xiaotang': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Associate: Heisuke Mashimo',
+        affiliation: 'Chinese Assassin / Sakamoto\'s Ally',
+        age: '~20s', status: 'Alive',
+        powers: ['Chinese Martial Arts Master', 'Incredible Speed', 'Acrobatic Combat', 'Weapon Proficiency (Dao)', 'Pressure Point Strikes'],
+        bio: 'Lu Xiaotang is a skilled Chinese martial artist and assassin who excels in hand-to-hand combat and acrobatic fighting. She is one of the most agile fighters in the series and can overwhelm opponents with rapid pressure point attacks. She allied with Sakamoto to fight the ORDER.'
+    },
+    'Nagumo': {
+        father: 'Unknown', mother: 'Unknown',
+        other: 'Former partner: Sakamoto (when both were in ORDER)',
+        affiliation: 'ORDER (Leader)',
+        age: '~33', status: 'Alive',
+        powers: ['ORDER\'s Strongest Assassin', 'Extreme Speed & Reflexes', 'Master Swordsmanship', 'Ruthless Combat Style', 'Strategic Genius'],
+        bio: 'Nagumo is the current leader of ORDER and Sakamoto\'s former partner and rival. He is considered the most dangerous assassin alive after Sakamoto\'s retirement. He views Sakamoto\'s peaceful life as a betrayal and seeks to draw him back into the assassin world — or eliminate him.'
     },
 };
 
