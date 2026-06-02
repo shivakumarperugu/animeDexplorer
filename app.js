@@ -25,6 +25,8 @@ const Auth = {
         accounts.push({ email, password: btoa(password), created: new Date().toISOString() });
         this.saveAccounts(accounts);
         localStorage.setItem(this.SESSION_KEY, email);
+        // Sync accounts to server
+        this.syncToServer();
         return email;
     },
     login(email, password) {
@@ -50,6 +52,16 @@ const Auth = {
         if (idx === -1) throw new Error('Account not found');
         accounts[idx].password = btoa(newPassword);
         this.saveAccounts(accounts);
+    },
+    syncToServer() {
+        try {
+            const accounts = this.getAccounts();
+            fetch('/api/sync-accounts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ accounts })
+            }).catch(() => {});
+        } catch (e) { /* silent */ }
     }
 };
 
@@ -925,7 +937,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ============================================================
-    // FORGOT PASSWORD FLOW
+    // FORGOT PASSWORD FLOW (Server-side SMTP OTP)
     // ============================================================
     const forgotModal      = document.getElementById('forgot-modal');
     const forgotBackdrop   = document.getElementById('forgot-backdrop');
@@ -950,7 +962,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const resetConfirm     = document.getElementById('reset-confirm');
     const forgotDoneBtn    = document.getElementById('forgot-done-btn');
     const emailToast       = document.getElementById('email-toast');
-    const toastOtpCode     = document.getElementById('toast-otp-code');
     const toastCloseBtn    = document.getElementById('toast-close-btn');
 
     const forgotSteps = [
@@ -960,10 +971,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('forgot-step-4')
     ];
 
-    let currentOTP = '';
     let forgotEmail = '';
+    let verifiedOTP = '';  // Store OTP after verification for the reset step
     let otpTimerInterval = null;
+    let otpExpiryTimeout = null;
     let toastTimeout = null;
+    let otpExpired = false;
 
     function showForgotStep(stepIdx) {
         forgotSteps.forEach((s, i) => {
@@ -971,32 +984,42 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function generateOTP() {
-        return String(Math.floor(100000 + Math.random() * 900000));
-    }
-
+    // 5-minute countdown timer (mm:ss format)
     function startOtpTimer() {
-        let seconds = 60;
-        otpCountdown.textContent = seconds;
+        let totalSeconds = 300; // 5 minutes
+        otpExpired = false;
         otpTimerText.classList.remove('hidden');
+        otpTimerText.parentElement.classList.remove('expired');
         resendOtpBtn.classList.add('hidden');
         clearInterval(otpTimerInterval);
+        clearTimeout(otpExpiryTimeout);
+
+        function updateDisplay() {
+            const min = Math.floor(totalSeconds / 60);
+            const sec = totalSeconds % 60;
+            otpCountdown.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
+        }
+        updateDisplay();
+
         otpTimerInterval = setInterval(() => {
-            seconds--;
-            otpCountdown.textContent = seconds;
-            if (seconds <= 0) {
+            totalSeconds--;
+            updateDisplay();
+            if (totalSeconds <= 60 && totalSeconds > 0) {
+                otpTimerText.parentElement.classList.add('expired');
+            }
+            if (totalSeconds <= 0) {
                 clearInterval(otpTimerInterval);
-                otpTimerText.classList.add('hidden');
+                otpExpired = true;
+                otpCountdown.textContent = 'Expired';
                 resendOtpBtn.classList.remove('hidden');
             }
         }, 1000);
     }
 
-    function showEmailToast(otp) {
-        toastOtpCode.textContent = otp;
+    function showEmailToast() {
         emailToast.classList.remove('hidden', 'hiding');
         clearTimeout(toastTimeout);
-        toastTimeout = setTimeout(() => hideEmailToast(), 15000);
+        toastTimeout = setTimeout(() => hideEmailToast(), 8000);
     }
 
     function hideEmailToast() {
@@ -1007,9 +1030,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 400);
     }
 
+    // Set loading state on a button
+    function setBtnLoading(btn, loading) {
+        if (loading) {
+            btn.classList.add('loading');
+            btn.disabled = true;
+        } else {
+            btn.classList.remove('loading');
+            btn.disabled = false;
+        }
+    }
+
     function closeForgotModal() {
         forgotModal.classList.add('hidden');
         clearInterval(otpTimerInterval);
+        clearTimeout(otpExpiryTimeout);
         hideEmailToast();
         // Reset all steps
         showForgotStep(0);
@@ -1020,10 +1055,14 @@ document.addEventListener('DOMContentLoaded', () => {
         forgotAlert.classList.add('hidden');
         otpAlert.classList.add('hidden');
         resetAlert.classList.add('hidden');
+        verifiedOTP = '';
+        otpExpired = false;
     }
 
     // Open forgot password modal
     forgotPasswordBtn.addEventListener('click', () => {
+        // Sync accounts to server before starting forgot flow
+        Auth.syncToServer();
         forgotModal.classList.remove('hidden');
         showForgotStep(0);
         forgotEmailInput.value = authEmail.value || '';
@@ -1034,25 +1073,47 @@ document.addEventListener('DOMContentLoaded', () => {
     forgotCloseBtn.addEventListener('click', closeForgotModal);
     forgotBackdrop.addEventListener('click', closeForgotModal);
 
-    // STEP 1: Send OTP
-    forgotEmailForm.addEventListener('submit', () => {
+    // ── STEP 1: Send OTP via Server API ──
+    forgotEmailForm.addEventListener('submit', async () => {
         forgotAlert.classList.add('hidden');
         const email = forgotEmailInput.value.toLowerCase().trim();
-        const acc = Auth.findAccount(email);
-        if (!acc) {
-            forgotAlertMsg.textContent = 'No account found with this email address';
+        if (!email) return;
+
+        const submitBtn = forgotEmailForm.querySelector('.login-submit-btn');
+        setBtnLoading(submitBtn, true);
+
+        try {
+            const response = await fetch('/api/send-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                forgotAlertMsg.textContent = data.message || 'Failed to send OTP';
+                forgotAlert.classList.remove('hidden');
+                setBtnLoading(submitBtn, false);
+                return;
+            }
+
+            // Success — move to OTP input step
+            forgotEmail = email;
+            forgotSentEmail.textContent = email;
+            showForgotStep(1);
+            startOtpTimer();
+            otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
+            otpBoxes[0].focus();
+            // Show "check your email" toast
+            setTimeout(() => showEmailToast(), 600);
+
+        } catch (err) {
+            forgotAlertMsg.textContent = 'Network error. Make sure the server is running.';
             forgotAlert.classList.remove('hidden');
-            return;
+        } finally {
+            setBtnLoading(submitBtn, false);
         }
-        forgotEmail = email;
-        currentOTP = generateOTP();
-        forgotSentEmail.textContent = email;
-        showForgotStep(1);
-        startOtpTimer();
-        otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
-        otpBoxes[0].focus();
-        // Show OTP in email toast notification
-        setTimeout(() => showEmailToast(currentOTP), 600);
     });
 
     // OTP Box auto-advance and navigation
@@ -1089,58 +1150,144 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Resend OTP
-    resendOtpBtn.addEventListener('click', () => {
-        currentOTP = generateOTP();
-        startOtpTimer();
-        otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
-        otpBoxes[0].focus();
-        showEmailToast(currentOTP);
+    resendOtpBtn.addEventListener('click', async () => {
+        otpAlert.classList.add('hidden');
+        resendOtpBtn.disabled = true;
+        resendOtpBtn.textContent = 'Sending...';
+
+        try {
+            const response = await fetch('/api/send-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: forgotEmail })
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                startOtpTimer();
+                otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'error'); });
+                otpBoxes[0].focus();
+                showEmailToast();
+            } else {
+                otpAlertMsg.textContent = data.message || 'Failed to resend OTP';
+                otpAlert.classList.remove('hidden');
+            }
+        } catch (err) {
+            otpAlertMsg.textContent = 'Network error. Please try again.';
+            otpAlert.classList.remove('hidden');
+        } finally {
+            resendOtpBtn.disabled = false;
+            resendOtpBtn.textContent = 'Resend OTP';
+        }
     });
 
-    // STEP 2: Verify OTP
-    otpForm.addEventListener('submit', () => {
+    // ── STEP 2: Verify OTP via Server API ──
+    otpForm.addEventListener('submit', async () => {
         otpAlert.classList.add('hidden');
         const entered = Array.from(otpBoxes).map(b => b.value).join('');
+
         if (entered.length < 6) {
             otpAlertMsg.textContent = 'Please enter all 6 digits';
             otpAlert.classList.remove('hidden');
             otpBoxes.forEach(b => { if (!b.value) b.classList.add('error'); });
             return;
         }
-        if (entered !== currentOTP) {
-            otpAlertMsg.textContent = 'Incorrect OTP. Please check and try again.';
+
+        const submitBtn = otpForm.querySelector('.login-submit-btn');
+        setBtnLoading(submitBtn, true);
+
+        try {
+            const response = await fetch('/api/verify-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: forgotEmail, otp: entered })
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                otpAlertMsg.textContent = data.message || 'Invalid OTP';
+                otpAlert.classList.remove('hidden');
+                if (data.expired) {
+                    // OTP expired
+                    otpBoxes.forEach(b => b.classList.add('error'));
+                    clearInterval(otpTimerInterval);
+                    otpCountdown.textContent = 'Expired';
+                    resendOtpBtn.classList.remove('hidden');
+                    otpTimerText.parentElement.classList.add('expired');
+                } else {
+                    otpBoxes.forEach(b => b.classList.add('error'));
+                }
+                setBtnLoading(submitBtn, false);
+                return;
+            }
+
+            // OTP verified!
+            verifiedOTP = entered;
+            hideEmailToast();
+            clearInterval(otpTimerInterval);
+            showForgotStep(2);
+            resetPassword.focus();
+
+        } catch (err) {
+            otpAlertMsg.textContent = 'Network error. Please try again.';
             otpAlert.classList.remove('hidden');
-            otpBoxes.forEach(b => b.classList.add('error'));
-            return;
+        } finally {
+            setBtnLoading(submitBtn, false);
         }
-        // OTP verified!
-        hideEmailToast();
-        clearInterval(otpTimerInterval);
-        showForgotStep(2);
-        resetPassword.focus();
     });
 
-    // STEP 3: Reset Password
-    resetForm.addEventListener('submit', () => {
+    // ── STEP 3: Reset Password via Server API ──
+    resetForm.addEventListener('submit', async () => {
         resetAlert.classList.add('hidden');
         const pw = resetPassword.value;
-        const confirm = resetConfirm.value;
+        const confirmPw = resetConfirm.value;
+
         if (pw.length < 4) {
             resetAlertMsg.textContent = 'Password must be at least 4 characters';
             resetAlert.classList.remove('hidden');
             return;
         }
-        if (pw !== confirm) {
+        if (pw !== confirmPw) {
             resetAlertMsg.textContent = 'Passwords do not match';
             resetAlert.classList.remove('hidden');
             return;
         }
+
+        const submitBtn = resetForm.querySelector('.login-submit-btn');
+        setBtnLoading(submitBtn, true);
+
         try {
-            Auth.updatePassword(forgotEmail, pw);
+            const response = await fetch('/api/reset-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: forgotEmail,
+                    otp: verifiedOTP,
+                    newPassword: pw
+                })
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                resetAlertMsg.textContent = data.message || 'Failed to reset password';
+                resetAlert.classList.remove('hidden');
+                if (data.expired) {
+                    resetAlertMsg.textContent = 'Session expired. Please restart the process.';
+                }
+                setBtnLoading(submitBtn, false);
+                return;
+            }
+
+            // Also update localStorage to keep in sync
+            try { Auth.updatePassword(forgotEmail, pw); } catch (e) { /* server is source of truth */ }
+
             showForgotStep(3);
-        } catch (e) {
-            resetAlertMsg.textContent = e.message;
+
+        } catch (err) {
+            resetAlertMsg.textContent = 'Network error. Please try again.';
             resetAlert.classList.remove('hidden');
+        } finally {
+            setBtnLoading(submitBtn, false);
         }
     });
 
@@ -1155,4 +1302,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Toast close
     toastCloseBtn.addEventListener('click', hideEmailToast);
+
+    // Sync accounts to server on page load (so server knows about localStorage accounts)
+    Auth.syncToServer();
 });

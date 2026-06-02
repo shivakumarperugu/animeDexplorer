@@ -114,7 +114,7 @@
                         <input type="text" maxlength="1" class="otp-box" data-idx="5" inputmode="numeric">
                     </div>
                     <div class="otp-timer">
-                        <span id="otp-timer-text">Resend OTP in <strong id="otp-countdown">60</strong>s</span>
+                        <span id="otp-timer-text">OTP expires in <strong id="otp-countdown">5:00</strong></span>
                         <button type="button" id="resend-otp-btn" class="switch-link hidden">Resend OTP</button>
                     </div>
                     <button type="submit" class="login-submit-btn">Verify OTP</button>
@@ -157,15 +157,15 @@
         <div class="toast-header">
             <div class="toast-icon">📧</div>
             <div class="toast-meta">
-                <strong>New Email</strong>
-                <span class="toast-from">noreply@animedexplorer.com</span>
+                <strong>Email Sent!</strong>
+                <span class="toast-from">via AnimeDexplorer</span>
             </div>
             <button class="toast-close" id="toast-close-btn">✕</button>
         </div>
         <div class="toast-body">
-            <p class="toast-subject">Your AnimeDexplorer OTP Code</p>
-            <p class="toast-otp-display">Your OTP: <strong id="toast-otp-code">------</strong></p>
-            <p class="toast-note">This code expires in 60 seconds.</p>
+            <p class="toast-subject">OTP Sent to Your Email</p>
+            <p class="toast-otp-display" id="toast-message">Check your inbox for the 6-digit OTP code</p>
+            <p class="toast-note">Code expires in 5 minutes. Check spam folder if not found.</p>
         </div>
     </div>
 
